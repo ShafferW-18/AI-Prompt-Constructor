@@ -5,6 +5,7 @@
 .github/**
 .specify/**
 specs/**
+HANDOFF.md
 
 # Agent tooling. Must never ship: these are development-time instructions, and
 # agent folders can accumulate credentials or other private artifacts.

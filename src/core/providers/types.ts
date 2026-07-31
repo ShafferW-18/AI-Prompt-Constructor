@@ -25,6 +25,14 @@ export type CompileErrorKind =
   | 'unauthorized'
   /** Response failed schema validation. */
   | 'malformed-output'
+  /**
+   * The backend ran and failed for a reason we could not identify.
+   *
+   * Deliberately generic rather than CLI-specific: the taxonomy describes
+   * cause classes, and a per-backend kind would force the UI to branch on
+   * backend type, which Principle II exists to prevent.
+   */
+  | 'backend-failed'
   /** The model declined the request. Distinct from a failure. */
   | 'refused'
   /** Caller aborted. No result is shown. */
@@ -36,13 +44,31 @@ export type CompileErrorKind =
   /** Genuinely unclassified. Providers should avoid reaching for this. */
   | 'unknown';
 
+/**
+ * A concrete action the user can take to fix the failure.
+ *
+ * Lets the panel render "Run `claude` to sign in" as a button rather than
+ * burying the instruction in prose.
+ */
+export interface CompileRemedy {
+  label: string;
+  /** Shell command to surface. Displayed, never executed automatically. */
+  command: string;
+}
+
 export class CompileError extends Error {
   readonly kind: CompileErrorKind;
+  readonly remedy: CompileRemedy | undefined;
 
-  constructor(kind: CompileErrorKind, message: string, options?: { cause?: unknown }) {
+  constructor(
+    kind: CompileErrorKind,
+    message: string,
+    options?: { cause?: unknown; remedy?: CompileRemedy },
+  ) {
     super(message, options);
     this.name = 'CompileError';
     this.kind = kind;
+    this.remedy = options?.remedy;
   }
 
   static is(value: unknown): value is CompileError {

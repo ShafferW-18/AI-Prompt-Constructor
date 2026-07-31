@@ -1,7 +1,14 @@
 #!/bin/sh
-# Grandchild outlives a naive kill of the direct child. The only automatic
-# proof of SC-004.
+# Spawns a grandchild, then both hang.
+#
+# The grandchild PID goes to $FAKE_PIDFILE rather than stdout, because the
+# provider buffers stdout until the process closes — which never happens here.
+# The test needs the PID while the process is still running.
 cat > /dev/null
-sh -c "sleep 100000" &
-printf "%s\n" "$!"
+sh -c 'sleep 100000' &
+GRANDCHILD=$!
+if [ -n "$FAKE_PIDFILE" ]; then
+  printf '%s' "$GRANDCHILD" > "$FAKE_PIDFILE"
+fi
+printf '%s\n' "$GRANDCHILD"
 sleep 100000

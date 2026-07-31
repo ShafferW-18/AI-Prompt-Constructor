@@ -166,3 +166,36 @@ export function resolveTool(preset: CliPreset, options: ResolveOptions = {}): Re
 
   return record({ preset, path: undefined, realPath: undefined, foundBy: 'not-found', searched });
 }
+
+export interface FirstAvailable {
+  /** The first preset that resolved, if any. */
+  found: ResolvedTool | undefined;
+  /** Every preset tried, in order — so a caller can explain what it looked for. */
+  attempts: ResolvedTool[];
+}
+
+/**
+ * Find whichever of several tools is actually installed.
+ *
+ * Used only when the preference is automatic. Someone who has Codex but not
+ * Claude Code should not have to discover a setting before the extension works
+ * — "no backend" when a usable tool is sitting on the machine is the kind of
+ * failure that gets a shared tool uninstalled.
+ *
+ * Never used for an explicitly forced backend: a forced choice is a statement
+ * of intent, and quietly running a different tool would violate it.
+ */
+export function resolveFirstAvailable(
+  presets: readonly CliPreset[],
+  options: ResolveOptions = {},
+): FirstAvailable {
+  const attempts: ResolvedTool[] = [];
+  for (const preset of presets) {
+    const resolved = resolveTool(preset, options);
+    attempts.push(resolved);
+    if (resolved.path) {
+      return { found: resolved, attempts };
+    }
+  }
+  return { found: undefined, attempts };
+}

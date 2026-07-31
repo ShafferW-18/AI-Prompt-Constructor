@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clearResolveCache, knownDirectories, resolveTool } from '../src/core/cliResolve.js';
+import {
+  clearResolveCache,
+  knownDirectories,
+  resolveFirstAvailable,
+  resolveTool,
+} from '../src/core/cliResolve.js';
 import { fakePath, fakePreset } from './helpers/fakeCliPreset.js';
 
 let tmp: string;
@@ -129,6 +134,46 @@ describe('reporting', () => {
   it('finds the real fake executables used by the other suites', () => {
     const r = resolveTool(fakePreset('ok'), { configuredPath: fakePath('ok') });
     expect(r.path).toBe(fakePath('ok'));
+  });
+});
+
+describe('resolveFirstAvailable — autodetect whichever tool is installed', () => {
+  it('returns the first preset that resolves', () => {
+    makeExecutable(tmp, 'second');
+    const r = resolveFirstAvailable(
+      [fakePreset('first'), fakePreset('second'), fakePreset('third')],
+      { env: { PATH: tmp }, home: '/nonexistent' },
+    );
+    expect(r.found?.preset.command).toBe('second');
+    // Stops as soon as it finds one; `third` is never tried.
+    expect(r.attempts.map((a) => a.preset.command)).toEqual(['first', 'second']);
+  });
+
+  it('prefers earlier presets when several are installed', () => {
+    makeExecutable(tmp, 'first');
+    makeExecutable(tmp, 'second');
+    const r = resolveFirstAvailable([fakePreset('first'), fakePreset('second')], {
+      env: { PATH: tmp },
+      home: '/nonexistent',
+    });
+    expect(r.found?.preset.command).toBe('first');
+  });
+
+  it('reports every attempt when nothing is installed', () => {
+    // The caller needs this to say what it looked for, not just that it failed.
+    const r = resolveFirstAvailable([fakePreset('nope-a'), fakePreset('nope-b')], {
+      env: { PATH: '/nowhere' },
+      home: '/nonexistent',
+    });
+    expect(r.found).toBeUndefined();
+    expect(r.attempts).toHaveLength(2);
+    expect(r.attempts.every((a) => a.path === undefined)).toBe(true);
+  });
+
+  it('handles an empty preset list', () => {
+    const r = resolveFirstAvailable([], { env: { PATH: tmp } });
+    expect(r.found).toBeUndefined();
+    expect(r.attempts).toEqual([]);
   });
 });
 

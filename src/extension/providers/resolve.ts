@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import { resolveTool } from '../../core/cliResolve.js';
+import { resolveFirstAvailable, resolveTool } from '../../core/cliResolve.js';
 import { AnthropicProvider } from '../../core/providers/anthropic.js';
-import { resolveCliPreset } from '../../core/providers/cliPresets.js';
+import { CLI_PRESETS, resolveCliPreset } from '../../core/providers/cliPresets.js';
 import { LocalCliProvider } from '../../core/providers/localCli.js';
 import { CompileError } from '../../core/providers/types.js';
 import type { CompileRemedy, LlmProvider } from '../../core/providers/types.js';
@@ -44,9 +44,14 @@ function isAvailable(a: Attempt): a is { provider: LlmProvider } {
   return 'provider' in a;
 }
 
-function tryLocalCli(): Attempt {
-  const preset = resolveCliPreset(localCliPreset(), localCliCustom());
-  if (!preset) {
+/**
+ * @param allowOtherPresets Try any installed tool when the configured one is
+ * missing. True only under automatic preference — a forced backend must never
+ * be silently substituted.
+ */
+function tryLocalCli(allowOtherPresets: boolean): Attempt {
+  const selected = resolveCliPreset(localCliPreset(), localCliCustom());
+  if (!selected) {
     return {
       unavailable: {
         backend: 'Local CLI',
@@ -57,24 +62,49 @@ function tryLocalCli(): Attempt {
   }
 
   const configured = localCliPath();
-  const resolved = resolveTool(preset, configured ? { configuredPath: configured } : {});
+  const resolved = resolveTool(selected, configured ? { configuredPath: configured } : {});
   log(
-    `local-cli: preset=${preset.id} foundBy=${resolved.foundBy} ` +
+    `local-cli: preset=${selected.id} foundBy=${resolved.foundBy} ` +
       `path=${resolved.path ?? '(none)'} searched=${resolved.searched.length} locations`,
   );
 
-  if (!resolved.path) {
+  if (resolved.path) {
+    return { provider: new LocalCliProvider({ preset: selected, executable: resolved.path }) };
+  }
+
+  if (!allowOtherPresets) {
     return {
       unavailable: {
         backend: 'Local CLI',
         reason: configured
-          ? `${preset.label} was not found at the configured path ${configured}.`
-          : `${preset.label} (\`${preset.command}\`) was not found. Run "Prompt Constructor: Detect AI CLIs" to see where it looked.`,
+          ? `${selected.label} was not found at the configured path ${configured}.`
+          : `${selected.label} (\`${selected.command}\`) was not found. Run "Prompt Constructor: Detect AI CLIs" to see where it looked.`,
       },
     };
   }
 
-  return { provider: new LocalCliProvider({ preset, executable: resolved.path }) };
+  // The configured tool is missing, but another may be installed. Someone who
+  // has Codex and not Claude Code should not have to find a setting first.
+  // The configured path belongs to the selected preset only, so it is not
+  // carried over here.
+  const others = CLI_PRESETS.filter((p) => p.id !== selected.id);
+  const { found, attempts } = resolveFirstAvailable(others);
+
+  if (found?.path) {
+    log(`local-cli: ${selected.id} missing, falling back to ${found.preset.id}`);
+    return { provider: new LocalCliProvider({ preset: found.preset, executable: found.path }) };
+  }
+
+  const tried = [selected, ...attempts.map((a) => a.preset)]
+    .map((p) => `\`${p.command}\``)
+    .join(', ');
+
+  return {
+    unavailable: {
+      backend: 'Local CLI',
+      reason: `No AI command-line tool was found. Looked for ${tried}. Run "Prompt Constructor: Detect AI CLIs" to see every location searched.`,
+    },
+  };
 }
 
 async function tryEditorModels(): Promise<Attempt> {
@@ -141,7 +171,7 @@ export async function resolveProvider(
   if (preference !== 'auto') {
     const attempt =
       preference === 'local-cli'
-        ? tryLocalCli()
+        ? tryLocalCli(false)
         : preference === 'copilot'
           ? await tryEditorModels()
           : await tryAnthropic(context);
@@ -161,7 +191,7 @@ export async function resolveProvider(
 
   const unavailable: Unavailable[] = [];
 
-  const cli = tryLocalCli();
+  const cli = tryLocalCli(true);
   if (isAvailable(cli)) {
     log(`provider: auto -> ${cli.provider.id}`);
     return cli.provider;

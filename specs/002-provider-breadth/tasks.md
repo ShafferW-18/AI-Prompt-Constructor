@@ -65,6 +65,7 @@ robustness and control around it.
 - [x] T014 [US1] Add `localCli` accessors (`preset`, `path`, `command`, `args`) to `src/extension/config.ts` with the same validation-and-fallback discipline as the existing settings
 - [x] T015 [US1] Construct and return `LocalCliProvider` from `src/extension/providers/resolve.ts`, resolving the tool before spawning so "not installed" is decided without starting a process
 - [x] T016 [US1] Show the CLI label and its resolved path in the status line via `src/extension/panel.ts`, so the user can tell which binary answered (FR-015)
+- [x] T034 [US1] Autodetect an installed CLI in `src/extension/providers/resolve.ts` when the configured preset is missing: under automatic preference only, fall back to any other installed preset via `resolveFirstAvailable` in `src/core/cliResolve.ts`. A forced backend still never substitutes. Added after implementation — without it, someone with Codex but not Claude Code gets "no backend" while a usable tool sits on the machine (FR-002, FR-013)
 - [ ] T017 [US1] Execute Scenario 1 of `specs/002-provider-breadth/quickstart.md` in the Extension Development Host
 
 **Checkpoint**: the feature's whole point is delivered. Everything after this is robustness and control.
@@ -194,9 +195,9 @@ fails on someone else's. T011 and T027 exist specifically to catch that.
 |---|---|---:|---:|
 | 1 — Setup | T001–T003 | 3 | 2 |
 | 2 — Foundational | T004–T013 | 10 | 5 |
-| 3 — US1 (P1) 🎯 MVP | T014–T017 | 4 | 0 |
+| 3 — US1 (P1) 🎯 MVP | T014–T017, T034 | 5 | 0 |
 | 4 — US2 (P2) | T018–T020 | 3 | 0 |
 | 5 — US3 (P3) | T021–T022 | 2 | 0 |
 | 6 — US4 (P4) | T023–T026 | 4 | 0 |
 | 7 — Polish | T027–T033 | 7 | 2 |
-| **Total** | | **33** | **9** |
+| **Total** | | **34** | **9** |

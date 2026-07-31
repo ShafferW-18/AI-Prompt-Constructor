@@ -1,0 +1,147 @@
+{
+  "name": "ai-prompt-constructor",
+  "displayName": "AI Prompt Constructor",
+  "description": "Turn rough human intent into a fully structured, role-framed, output-specified prompt for any AI tool.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "publisher": "will-shaffer",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "prompt",
+    "prompt engineering",
+    "ai",
+    "claude",
+    "copilot",
+    "codex"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "promptConstructor.open",
+        "title": "Open Prompt Constructor",
+        "category": "Prompt Constructor"
+      },
+      {
+        "command": "promptConstructor.compileSelection",
+        "title": "Compile Selection Into a Prompt",
+        "category": "Prompt Constructor"
+      },
+      {
+        "command": "promptConstructor.setApiKey",
+        "title": "Set Anthropic API Key",
+        "category": "Prompt Constructor"
+      },
+      {
+        "command": "promptConstructor.clearApiKey",
+        "title": "Clear Anthropic API Key",
+        "category": "Prompt Constructor"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "promptConstructor.open",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "promptConstructor.compileSelection",
+          "when": "editorHasSelection",
+          "group": "1_modification@100"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AI Prompt Constructor",
+      "properties": {
+        "promptConstructor.provider": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "copilot",
+            "anthropic"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "Use Copilot's language models if available, otherwise fall back to the Anthropic API.",
+            "Only use Copilot's language models (no API key needed).",
+            "Only use the Anthropic API (requires an API key)."
+          ],
+          "description": "Which backend compiles your prompts."
+        },
+        "promptConstructor.anthropic.model": {
+          "type": "string",
+          "default": "claude-opus-5",
+          "examples": [
+            "claude-opus-5",
+            "claude-sonnet-5",
+            "claude-haiku-4-5"
+          ],
+          "description": "Anthropic model ID used when the Anthropic provider is active."
+        },
+        "promptConstructor.anthropic.effort": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default": "medium",
+          "markdownDescription": "Reasoning effort for the Anthropic provider. Defaults to `medium` because this is an interactive tool and higher effort noticeably increases latency. Raise it if compiled prompts feel shallow."
+        },
+        "promptConstructor.copilot.family": {
+          "type": "string",
+          "default": "",
+          "description": "Pin a specific Copilot model family (for example 'claude-sonnet-4.5' or 'gpt-4o'). Leave empty to auto-select the best available."
+        },
+        "promptConstructor.defaultTarget": {
+          "type": "string",
+          "default": "claude-code",
+          "description": "Target preset selected when the panel opens."
+        },
+        "promptConstructor.grounding.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Read the open workspace (languages, entry points, `AGENTS.md`/`CLAUDE.md`, directory shape) so generated prompts cite real paths instead of guessing. This is sent only to the model you have already configured."
+        },
+        "promptConstructor.grounding.maxFiles": {
+          "type": "number",
+          "default": 400,
+          "minimum": 0,
+          "maximum": 5000,
+          "description": "Maximum number of workspace files to scan when building repository context."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.js",
+    "watch": "node esbuild.js --watch",
+    "package": "npm run check && node esbuild.js --production",
+    "check": "tsc --noEmit && vitest run",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "vsix": "npm run package && vsce package"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.115.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.95.0",
+    "esbuild": "^0.28.1",
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.10"
+  }
+}

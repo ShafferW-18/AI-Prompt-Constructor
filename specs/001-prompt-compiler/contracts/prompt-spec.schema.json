@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/will-shaffer/ai-prompt-constructor/schemas/prompt-spec.json",
+  "title": "PromptSpec",
+  "description": "The structured intermediate representation of a compiled prompt. A model populates this object; a deterministic renderer turns it into markdown. Authoritative contract for Constitution Principle III.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "title",
+    "role",
+    "task",
+    "objective",
+    "context",
+    "sections",
+    "outputFormat",
+    "constraints",
+    "notes"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Short descriptive title for the compiled prompt, shown in the panel. Not part of the rendered prompt body."
+    },
+    "role": {
+      "type": "string",
+      "description": "The persona assigned to the target model, phrased as a direct statement. Example: 'You are a Lead Software Architect.'"
+    },
+    "task": {
+      "type": "string",
+      "description": "The imperative statement of the work to be performed, in one or two sentences."
+    },
+    "objective": {
+      "type": "string",
+      "description": "Why the task is being performed and what a good outcome enables. Supplying this lets the target model resolve ambiguity on its own instead of guessing."
+    },
+    "context": {
+      "type": "array",
+      "description": "Grounding facts the target model should treat as given. When workspace grounding is enabled these MUST cite real paths rather than plausible-sounding invented ones. May be empty.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sections": {
+      "type": "array",
+      "description": "Ordered decomposition of the task. Each section forces coverage of one area. Must contain at least one entry; enforced by the validator rather than by this schema, because array length constraints are outside the supported structured-output subset.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["heading", "directives"],
+        "properties": {
+          "heading": {
+            "type": "string",
+            "description": "Short section name, for example 'Architectural Overview'."
+          },
+          "directives": {
+            "type": "array",
+            "description": "Concrete instructions or questions the target model must address within this section. At least one required.",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "outputFormat": {
+      "type": "object",
+      "description": "Explicit specification of what the target model should return.",
+      "additionalProperties": false,
+      "required": ["medium", "structure", "tone"],
+      "properties": {
+        "medium": {
+          "type": "string",
+          "description": "The artifact to produce, for example 'Markdown report', 'unified diff', 'JSON object'."
+        },
+        "structure": {
+          "type": "array",
+          "description": "Ordered structural expectations for the output, for example headings the report must contain. May be empty.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tone": {
+          "type": "string",
+          "description": "Desired register, for example 'professional and objective'. Empty string when unspecified."
+        }
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "description": "Boundaries on the work: what to avoid, scope limits, stop conditions. Especially important for agentic-cli surfaces, which can otherwise take unrequested action. May be empty.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "notes": {
+      "type": "array",
+      "description": "Usage notes addressed to the human operator, not to the target model. These are the knobs the user can turn afterward and are rendered in a clearly separated trailing section. May be empty.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "body"],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "Short name of the adjustment, for example 'Targeting the audience'."
+          },
+          "body": {
+            "type": "string",
+            "description": "What to change and the effect of changing it."
+          }
+        }
+      }
+    }
+  }
+}

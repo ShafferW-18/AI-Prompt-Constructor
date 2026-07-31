@@ -5,6 +5,52 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] — 2026-07-31
+
+Adds a third backend that uses an AI command-line tool you have already signed
+in to, and makes it the first thing tried. The practical effect: on a machine
+with Claude Code, Codex, or opencode installed, the extension works with no API
+key and no Copilot.
+
+### Added
+
+- **Local CLI backend.** Invokes a tool you already authenticated — `claude`,
+  `codex`, `opencode`, or any command you configure. The tool supplies its own
+  credentials; **the extension never reads them**. Composing with a vendor's
+  client is permitted, lifting its stored tokens is not, and that prohibition is
+  enforced by a test rather than by convention.
+- **Three-tier tool resolution**: configured absolute path, then the inherited
+  `PATH`, then common install directories. The third tier exists because a
+  desktop-launched editor does not read your shell profile, so a tool that works
+  in your terminal can be invisible to the editor.
+- **Detect AI CLIs** command. Reports every preset with found/not-found, the
+  path invoked, the symlink target where it differs, which tier located it, and
+  the `PATH` the extension actually inherited — plus editor models and key
+  status, so one command answers "why is there no backend" for all three routes.
+- **Actionable remedies** on failures. An unauthenticated CLI surfaces the
+  sign-in command as copyable text. Displayed, never executed.
+
+### Changed
+
+- **Backend order is now local CLI → editor models → API key.** Previously the
+  editor's models were tried first. Required amending the project constitution
+  to v1.1.0, since v1.0.0 mandated that specific order.
+- **Editor models are no longer filtered to Copilot.** Any provider your editor
+  exposes is eligible; the family pin applies across vendors. The old filter was
+  self-imposed — the underlying selector was always optional.
+- **A forced backend that is unavailable now errors** instead of silently
+  substituting another.
+- **Latency expectations are per-backend.** Hosted: median ≤15s. Local CLI:
+  median ≤45s, measured at 43.3s across seven compiles. A CLI compile starts a
+  whole agent process, so it costs roughly twice a hosted one.
+
+### Fixed
+
+- Tool resolution followed symlinks and cached the *target*. Since `claude` is a
+  symlink into a version-pinned directory, a self-update would have invalidated
+  the cached path mid-session. Now invokes the stable path and reports the
+  target for diagnostics only.
+
 ## [0.1.0] — 2026-07-31
 
 First release. Compiles a rough human intent into a structured, role-framed,

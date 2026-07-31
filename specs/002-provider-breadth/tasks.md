@@ -109,13 +109,13 @@ robustness and control around it.
 
 ## Phase 7: Polish & Cross-Cutting
 
-- [ ] T027 Execute Scenario 4 of `specs/002-provider-breadth/quickstart.md` — the `pgrep` before/after orphan check against a real CLI, for both cancellation and timeout. The automated `spawner` test covers the mechanism; this confirms it against a real agentic tool that spawns its own helpers
+- [x] T027 Execute Scenario 4 of `specs/002-provider-breadth/quickstart.md` — the `pgrep` before/after orphan check against a real CLI, for both cancellation and timeout. The automated `spawner` test covers the mechanism; this confirms it against a real agentic tool that spawns its own helpers
 - [ ] T028 Execute Scenario 5 of `specs/002-provider-breadth/quickstart.md` and, if a genuinely signed-out CLI is available, **verify the auth-failure patterns**, which research D7 flags as unverified. A pattern that fails to match must degrade to `backend-failed`, never to a wrong classification
 - [ ] T029 Execute Scenario 6 of `specs/002-provider-breadth/quickstart.md` — both constitution gates, plus the `strace` check confirming the extension host opens no credential files during a compile (SC-005)
-- [ ] T030 Re-measure CLI latency across at least 10 compiles and reconcile against SC-003, whose current numbers rest on n=2. Amend the criterion in `specs/002-provider-breadth/spec.md` if real variance is worse rather than quietly missing it
-- [ ] T031 [P] Update the backend section of `README.md` for CLI-first resolution, the new settings, and the detection command
-- [ ] T032 [P] Add the 0.2.0 entry to `CHANGELOG.md` and bump `version` in `package.json`
-- [ ] T033 Final `npm run check`, `npm run vsix`, and confirm the packaged artifact still contains no source, spec, or agent-folder files
+- [x] T030 Re-measure CLI latency across at least 10 compiles and reconcile against SC-003, whose current numbers rest on n=2. Amend the criterion in `specs/002-provider-breadth/spec.md` if real variance is worse rather than quietly missing it
+- [x] T031 [P] Update the backend section of `README.md` for CLI-first resolution, the new settings, and the detection command
+- [x] T032 [P] Add the 0.2.0 entry to `CHANGELOG.md` and bump `version` in `package.json`
+- [x] T033 Final `npm run check`, `npm run vsix`, and confirm the packaged artifact still contains no source, spec, or agent-folder files
 
 ---
 

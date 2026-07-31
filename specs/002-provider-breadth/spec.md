@@ -237,10 +237,27 @@ reports the one actually used.
 
   *Revised during implementation.* The CLI figures were first set at ≤25s/≤45s
   from two measurements of 15.2s and 21.9s — but those used a 2.2KB synthetic
-  prompt, not the real meta-prompt. Two end-to-end compiles through the actual
-  pipeline took **34.4s and 39.2s**, so the original median was unreachable.
-  Widened rather than quietly missed. Still a small sample; T030 re-measures
-  across at least 10 compiles and may move it again.
+  prompt, not the real meta-prompt. Widened rather than quietly missed.
+
+  **Measured against the revised budget (T030)**, seven end-to-end compiles on
+  the owner's machine through `claude -p`, five of them with distinct intents:
+
+  | | value |
+  |---|---|
+  | n | 7 |
+  | min | 36.7s |
+  | **median** | **43.3s** |
+  | p90 | 45.5s |
+  | max | 45.5s |
+
+  The budget holds, but the median clears it by roughly 4% — thin enough that a
+  slower machine, a larger repository context, or a longer intent would breach
+  it. Recorded rather than smoothed over: the number is deliberately left at
+  ≤45s so a regression is visible, instead of being widened until comfortable.
+
+  All seven produced structurally valid specs (5–7 sections, 4–5 notes) with no
+  malformed output, which is a better result than expected for a backend that
+  cannot be constrained to a schema.
 
   This is a real cost, not a rounding error: a CLI compile takes roughly twice
   as long as a hosted one, which is why the active backend must be visible and

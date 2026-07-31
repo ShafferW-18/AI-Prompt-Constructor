@@ -44,21 +44,57 @@ Requires VS Code 1.95 or later and Node 20+ to build.
 
 ## Getting a model
 
-**You do not need an API key.** If you have GitHub Copilot, the extension uses
-the models your subscription already provides through VS Code's Language Model
-API. The first compile shows a one-time permission dialog — choose Allow.
+**You almost certainly do not need an API key.** Three backends are tried in
+order, and the first two need no credential from you at all:
 
-If you don't have Copilot, run **Prompt Constructor: Set Anthropic API Key**.
-The key is stored in VS Code's `SecretStorage` and never written to settings,
-workspace state, logs, or any file.
+| Order | Backend | What it needs |
+|---|---|---|
+| 1 | **A local AI CLI** | A tool you have already signed in to — `claude`, `codex`, `opencode` |
+| 2 | **Your editor's models** | GitHub Copilot or any other model provider extension |
+| 3 | **Anthropic API** | A key you supply |
 
-`promptConstructor.provider` controls which is used: `auto` (default, prefers
-Copilot), `copilot`, or `anthropic`.
+### Local CLI (preferred)
+
+If you already use Claude Code, Codex, or opencode from a terminal, you are
+done — the extension invokes that tool and it authenticates itself. **Your
+credentials never enter this extension.** That means a work machine on
+enterprise SSO, or a personal subscription, works with no setup and no key.
+
+Set `promptConstructor.localCli.preset` to pick the tool. If it is installed but
+not found, run **Prompt Constructor: Detect AI CLIs** — the report shows every
+location searched and the `PATH` the extension inherited, which is usually the
+answer.
+
+> This is composition, not credential reuse. The extension starts the vendor's
+> own client; it does not read `~/.claude/.credentials.json`, `~/.codex/auth.json`,
+> or any equivalent. That prohibition is a project principle and is enforced by
+> a test, not by convention.
+
+**Trade-off**: a CLI compile takes roughly twice as long as a hosted one —
+median ~43s versus ~15–20s — because it starts a whole agent process per
+compile. The panel shows an elapsed counter and names the active backend, so
+the wait is legible. Prefer speed? Set `promptConstructor.provider` to `copilot`.
+
+### Editor models
+
+Any model your editor exposes is eligible, not just Copilot. The first compile
+shows a one-time permission dialog — choose Allow.
 
 > On a remote or SSH window, Copilot must be available on the **remote host**,
 > not just locally. Some organizations allow Copilot Chat while blocking
 > Language Model API access for third-party extensions; if that applies to you,
-> the extension will say so rather than failing obscurely.
+> the extension says so rather than failing obscurely.
+
+### Anthropic API key
+
+Run **Prompt Constructor: Set Anthropic API Key**. Stored in `SecretStorage`,
+never written to settings, workspace state, logs, or any file.
+
+### Forcing one
+
+`promptConstructor.provider`: `auto` (default), `local-cli`, `copilot`, or
+`anthropic`. A forced backend that is unavailable reports an error rather than
+silently substituting another — otherwise you could not tell which one answered.
 
 ## Use
 
@@ -109,7 +145,11 @@ logic.
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `promptConstructor.provider` | `auto` | `auto` \| `copilot` \| `anthropic` |
+| `promptConstructor.provider` | `auto` | `auto` \| `local-cli` \| `copilot` \| `anthropic` |
+| `promptConstructor.localCli.preset` | `claude-code` | Which CLI to invoke: `claude-code`, `codex`, `opencode`, `custom` |
+| `promptConstructor.localCli.path` | *(empty)* | Absolute path override, if detection fails |
+| `promptConstructor.localCli.command` | *(empty)* | Executable when preset is `custom` |
+| `promptConstructor.localCli.args` | `[]` | Arguments when preset is `custom` |
 | `promptConstructor.anthropic.model` | `claude-opus-5` | Model for the Anthropic backend |
 | `promptConstructor.anthropic.effort` | `medium` | Reasoning effort. `medium` because this is interactive; raise it if output feels shallow |
 | `promptConstructor.copilot.family` | *(empty)* | Pin a Copilot model family. Empty auto-selects |
@@ -129,6 +169,12 @@ model call stalled.
 **"Copilot is installed, but it offered no language models."** Either you're not
 signed in, or your organization has disabled Language Model API access for
 third-party extensions — which they can do while still allowing Copilot Chat.
+
+**A CLI you can run in a terminal isn't found.** Run **Prompt Constructor:
+Detect AI CLIs**. A desktop-launched editor does not read your shell profile, so
+its `PATH` is often much shorter than the one your terminal has — the report
+prints both what it searched and the `PATH` it inherited. Setting
+`promptConstructor.localCli.path` to an absolute path always works.
 
 **"Output that is not a usable prompt specification."** The model returned
 something that isn't a valid prompt spec. The Anthropic backend constrains

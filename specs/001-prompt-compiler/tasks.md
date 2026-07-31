@@ -135,10 +135,10 @@ Single project, repository root. `src/core/` (portable engine), `src/extension/`
 
 **Independent test**: Quickstart Scenario 3 — compile against a real workspace and confirm ≥90% of cited paths exist (SC-004).
 
-- [ ] T041 [US3] Create `src/extension/repoContext.ts` collecting languages by extension frequency, top-level directories, notable files (`README`, `AGENTS.md`, `CLAUDE.md`, manifests), and probable entry points via `workspace.findFiles`, bounded by `grounding.maxFiles` and excluding VCS and dependency directories. Paths and names only — no content reads beyond a short agent-doc excerpt
-- [ ] T042 [US3] Wire `grounding.enabled` and `grounding.maxFiles` through `src/extension/config.ts` into the compile path, and set `truncated` when the limit is reached
-- [ ] T043 [US3] Add a "view collected context" affordance to `src/extension/panel.ts` and `media/panel.js` showing exactly what will be sent, before sending (FR-019 — this is what makes Constitution V credible rather than merely asserted)
-- [ ] T044 [P] [US3] Create `test/repo.test.ts` asserting `formatRepoContext()` states truncation when flagged and emits nothing when context is absent (FR-020)
+- [x] T041 [US3] Create `src/extension/repoContext.ts` collecting languages by extension frequency, top-level directories, notable files (`README`, `AGENTS.md`, `CLAUDE.md`, manifests), and probable entry points via `workspace.findFiles`, bounded by `grounding.maxFiles` and excluding VCS and dependency directories. Paths and names only — no content reads beyond a short agent-doc excerpt
+- [x] T042 [US3] Wire `grounding.enabled` and `grounding.maxFiles` through `src/extension/config.ts` into the compile path, and set `truncated` when the limit is reached
+- [x] T043 [US3] Add a "view collected context" affordance to `src/extension/panel.ts` and `media/panel.js` showing exactly what will be sent, before sending (FR-019 — this is what makes Constitution V credible rather than merely asserted)
+- [x] T044 [P] [US3] Create `test/repo.test.ts` asserting `formatRepoContext()` states truncation when flagged and emits nothing when context is absent (FR-020)
 - [ ] T045 [US3] Execute Scenario 3 of `specs/001-prompt-compiler/quickstart.md` including the SC-004 path-existence measurement, plus the grounding-disabled and no-folder negative checks
 
 **Checkpoint**: The differentiator over a browser chat window is live and measured.

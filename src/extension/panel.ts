@@ -1,8 +1,10 @@
 import * as vscode from 'vscode';
 import { compilePrompt } from '../core/compile.js';
 import { CompileError } from '../core/providers/types.js';
+import { formatRepoContext } from '../core/repo.js';
 import { TARGET_PRESETS, resolvePreset } from '../core/target.js';
 import { defaultTargetId, groundingEnabled } from './config.js';
+import { collectRepoContext } from './repoContext.js';
 import { promptForApiKey } from './secrets.js';
 import { resolveProvider } from './providers/resolve.js';
 
@@ -12,6 +14,7 @@ type InboundMessage =
   | { type: 'compile'; intent: string; targetId: string; grounding: boolean }
   | { type: 'cancel' }
   | { type: 'copy'; text: string }
+  | { type: 'viewContext' }
   | { type: 'addKey' };
 
 function nonce(): string {
@@ -110,12 +113,54 @@ export class PromptPanel {
         void vscode.window.showInformationMessage('Prompt copied to clipboard.');
         return;
 
+      case 'viewContext':
+        await this.showCollectedContext();
+        return;
+
       case 'addKey':
         if (await promptForApiKey(this.context)) {
           void vscode.window.showInformationMessage('API key stored. Try compiling again.');
         }
         return;
     }
+  }
+
+  /**
+   * FR-019: show exactly what would be sent, before sending it.
+   *
+   * Opening it as a document rather than a modal means it is readable,
+   * scrollable, and copyable — which is what makes Principle V ("Local and
+   * Private") verifiable by the user rather than merely asserted.
+   */
+  private async showCollectedContext(): Promise<void> {
+    const repo = await collectRepoContext();
+    const body = formatRepoContext(repo);
+
+    const content =
+      body === ''
+        ? [
+            '# Workspace context',
+            '',
+            'Nothing would be sent.',
+            '',
+            groundingEnabled()
+              ? 'No folder is open, or the scan found nothing recognisable. The compiled ' +
+                'prompt will avoid referencing specific paths rather than inventing them.'
+              : 'Workspace grounding is disabled in settings (promptConstructor.grounding.enabled).',
+          ].join('\n')
+        : [
+            '# Workspace context',
+            '',
+            'Exactly this text is appended to the compile request. Nothing else about your',
+            'workspace is read or transmitted.',
+            '',
+            '---',
+            '',
+            body,
+          ].join('\n');
+
+    const doc = await vscode.workspace.openTextDocument({ content, language: 'markdown' });
+    await vscode.window.showTextDocument(doc, { preview: true, preserveFocus: false });
   }
 
   private async compile(message: {
@@ -133,9 +178,21 @@ export class PromptPanel {
     try {
       const provider = await resolveProvider(this.context);
 
-      // Workspace grounding (US3 / T041) attaches here.
+      // The checkbox gates collection entirely: unticked means the workspace is
+      // never read, not merely that the result is discarded.
+      const repo = message.grounding ? await collectRepoContext() : undefined;
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
       const output = await compilePrompt(
-        { intent: message.intent, target: preset.target, signal: controller.signal },
+        {
+          intent: message.intent,
+          target: preset.target,
+          repo,
+          signal: controller.signal,
+        },
         provider,
       );
 
@@ -143,11 +200,15 @@ export class PromptPanel {
         return;
       }
 
+      const grounded = repo
+        ? ` · grounded (${repo.totalFilesScanned} files${repo.truncated ? ', truncated' : ''})`
+        : '';
+
       void this.panel.webview.postMessage({
         type: 'result',
         markdown: output.markdown,
         // FR-011: the target is shown alongside the output, not just in the picker.
-        status: `${preset.label} · ${provider.label} · ${output.modelId}`,
+        status: `${preset.label} · ${provider.label} · ${output.modelId}${grounded}`,
       });
     } catch (e) {
       if (controller.signal.aborted) {
@@ -201,11 +262,10 @@ export class PromptPanel {
   <div class="controls">
     <label class="inline" for="target">Target</label>
     <select id="target"></select>
-    <!-- Disabled until T041 (US3) wires workspace collection into the compile
-         path. A checkbox that silently does nothing is worse than an absent one. -->
-    <label class="inline checkbox" title="Workspace grounding arrives in the next phase.">
-      <input type="checkbox" id="grounding" disabled> Use workspace context
+    <label class="inline checkbox" title="Let the compiled prompt cite real paths from this workspace.">
+      <input type="checkbox" id="grounding"> Use workspace context
     </label>
+    <button id="viewContext" class="link">View</button>
     <span class="spacer"></span>
     <button id="compile" class="primary">Compile</button>
     <button id="cancel" hidden>Cancel</button>

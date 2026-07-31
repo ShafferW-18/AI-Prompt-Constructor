@@ -90,6 +90,21 @@ button:disabled {
   cursor: default;
 }
 
+/* "View" sits next to the grounding checkbox and shows exactly what would be
+   sent. Styled as a link so it reads as an inspection affordance, not an action. */
+button.link {
+  padding: 0 0.2rem;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+  text-decoration: underline;
+}
+
+button.link:hover {
+  background: none;
+  color: var(--vscode-textLink-activeForeground);
+}
+
 .blurb {
   margin: 0.5rem 0 0;
   color: var(--vscode-descriptionForeground);

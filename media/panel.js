@@ -8,6 +8,7 @@
     intent: document.getElementById('intent'),
     target: document.getElementById('target'),
     grounding: document.getElementById('grounding'),
+    viewContext: document.getElementById('viewContext'),
     compile: document.getElementById('compile'),
     cancel: document.getElementById('cancel'),
     blurb: document.getElementById('blurb'),
@@ -83,6 +84,10 @@
 
   el.copy.addEventListener('click', function () {
     vscode.postMessage({ type: 'copy', text: el.output.textContent || '' });
+  });
+
+  el.viewContext.addEventListener('click', function () {
+    vscode.postMessage({ type: 'viewContext' });
   });
 
   el.target.addEventListener('change', function () {

@@ -141,6 +141,87 @@ describe('compilePrompt — error taxonomy (SC-006)', () => {
   });
 });
 
+describe('compilePrompt — timeout', () => {
+  /** A provider that never answers — the exact wedged case a user cannot diagnose. */
+  class HangingProvider extends FakeProvider {
+    override async complete(): Promise<never> {
+      return new Promise<never>(() => {
+        /* deliberately never settles */
+      });
+    }
+  }
+
+  it('gives up on a provider that never responds', async () => {
+    const err = await expectKind(
+      compilePrompt({ intent: 'x', target, timeoutMs: 40 }, new HangingProvider()),
+      'timeout',
+    );
+    expect(err.message).toMatch(/did not respond within/);
+  });
+
+  it('names the budget so the message is actionable', async () => {
+    const err = await expectKind(
+      compilePrompt({ intent: 'x', target, timeoutMs: 2000 }, new HangingProvider()),
+      'timeout',
+    );
+    expect(err.message).toContain('2s');
+    expect(err.message).toMatch(/timeoutSeconds/);
+  });
+
+  it('reports a caller abort as cancelled, never as a timeout', async () => {
+    // "You cancelled" and "nobody answered" are different facts and must not
+    // be conflated, even though both abort the same signal.
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 20);
+    await expectKind(
+      compilePrompt(
+        { intent: 'x', target, signal: controller.signal, timeoutMs: 5000 },
+        new HangingProvider(),
+      ),
+      'cancelled',
+    );
+  });
+
+  it('does not time out a fast compile', async () => {
+    const provider = new FakeProvider({ response: validSpecJson() });
+    const out = await compilePrompt({ intent: 'x', target, timeoutMs: 5000 }, provider);
+    expect(out.spec.role).toBe(validSpec().role);
+  });
+
+  it('treats timeoutMs 0 as no limit', async () => {
+    const provider = new FakeProvider({ response: validSpecJson() });
+    await expect(
+      compilePrompt({ intent: 'x', target, timeoutMs: 0 }, provider),
+    ).resolves.toBeDefined();
+  });
+});
+
+describe('compilePrompt — stage reporting', () => {
+  it('reports stages in order so a hang is attributable', async () => {
+    const stages: string[] = [];
+    const provider = new FakeProvider({ response: validSpecJson() });
+    await compilePrompt({ intent: 'x', target, onStage: (s) => stages.push(s) }, provider);
+    expect(stages).toEqual([
+      'validating-intent',
+      'building-request',
+      'awaiting-model',
+      'parsing-response',
+      'rendering',
+    ]);
+  });
+
+  it('stops at the stage that failed', async () => {
+    const stages: string[] = [];
+    const provider = new FakeProvider({ response: 'not json' });
+    await expectKind(
+      compilePrompt({ intent: 'x', target, onStage: (s) => stages.push(s) }, provider),
+      'malformed-output',
+    );
+    expect(stages).toContain('parsing-response');
+    expect(stages).not.toContain('rendering');
+  });
+});
+
 describe('compilePrompt — cancellation (FR-006)', () => {
   it('rejects before contacting the provider if already aborted', async () => {
     const provider = new FakeProvider({ response: validSpecJson() });

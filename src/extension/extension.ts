@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { disposeLog } from './log.js';
 import { PromptPanel } from './panel.js';
 import { clearApiKey, hasApiKey, promptForApiKey } from './secrets.js';
 
@@ -48,6 +49,7 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
-  // Nothing to tear down: the panel disposes itself, and no background work,
-  // timers, or network connections are held open.
+  // The panel disposes itself and no background work, timers, or network
+  // connections are held open. Only the output channel needs releasing.
+  disposeLog();
 }

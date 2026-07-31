@@ -3,7 +3,8 @@ import { compilePrompt } from '../core/compile.js';
 import { CompileError } from '../core/providers/types.js';
 import { formatRepoContext } from '../core/repo.js';
 import { TARGET_PRESETS, resolvePreset } from '../core/target.js';
-import { defaultTargetId, groundingEnabled } from './config.js';
+import { defaultTargetId, groundingEnabled, timeoutMs } from './config.js';
+import { log, showLog } from './log.js';
 import { collectRepoContext } from './repoContext.js';
 import { promptForApiKey } from './secrets.js';
 import { resolveProvider } from './providers/resolve.js';
@@ -15,6 +16,7 @@ type InboundMessage =
   | { type: 'cancel' }
   | { type: 'copy'; text: string }
   | { type: 'viewContext' }
+  | { type: 'showLog' }
   | { type: 'addKey' };
 
 function nonce(): string {
@@ -117,6 +119,10 @@ export class PromptPanel {
         await this.showCollectedContext();
         return;
 
+      case 'showLog':
+        showLog();
+        return;
+
       case 'addKey':
         if (await promptForApiKey(this.context)) {
           void vscode.window.showInformationMessage('API key stored. Try compiling again.');
@@ -173,14 +179,32 @@ export class PromptPanel {
     this.inFlight = controller;
 
     const preset = resolvePreset(message.targetId);
-    void this.panel.webview.postMessage({ type: 'compiling' });
+    const budget = timeoutMs();
+    void this.panel.webview.postMessage({
+      type: 'compiling',
+      timeoutSeconds: Math.round(budget / 1000),
+    });
+
+    const started = Date.now();
+    log(`--- compile start | target=${preset.id} grounding=${message.grounding}`);
 
     try {
+      log('resolving provider…');
       const provider = await resolveProvider(this.context);
+      log(`provider=${provider.id} constrainedDecoding=${provider.capabilities.supportsConstrainedDecoding}`);
 
       // The checkbox gates collection entirely: unticked means the workspace is
       // never read, not merely that the result is discarded.
-      const repo = message.grounding ? await collectRepoContext() : undefined;
+      let repo;
+      if (message.grounding) {
+        log('scanning workspace…');
+        repo = await collectRepoContext();
+        log(
+          repo
+            ? `workspace scan done: ${repo.totalFilesScanned} files, truncated=${repo.truncated}`
+            : 'workspace scan produced no context',
+        );
+      }
 
       if (controller.signal.aborted) {
         return;
@@ -192,9 +216,12 @@ export class PromptPanel {
           target: preset.target,
           repo,
           signal: controller.signal,
+          timeoutMs: budget,
+          onStage: (s) => log(`stage: ${s}`),
         },
         provider,
       );
+      log(`compile ok in ${Date.now() - started}ms | model=${output.modelId}`);
 
       if (controller.signal.aborted) {
         return;
@@ -220,12 +247,16 @@ export class PromptPanel {
       const err = CompileError.is(e)
         ? e
         : new CompileError('unknown', e instanceof Error ? e.message : String(e));
+      log(`compile failed after ${Date.now() - started}ms | kind=${err.kind} | ${err.message}`);
       void this.panel.webview.postMessage({
         type: 'error',
         kind: err.kind,
         message: err.message,
-        // Only this cause has a one-click remedy.
+        // Only these causes have a one-click remedy.
         offerKey: err.kind === 'no-backend' || err.kind === 'unauthorized',
+        // A timeout or an unclassified failure is the case where the staged log
+        // is the only way to tell what actually stalled.
+        offerLog: err.kind === 'timeout' || err.kind === 'unknown' || err.kind === 'network',
       });
     } finally {
       if (this.inFlight === controller) {

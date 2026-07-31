@@ -24,18 +24,33 @@
   /** Restore across panel hide/show so an in-progress intent is never lost. */
   const saved = vscode.getState() || {};
 
-  function showMessage(text, kind, offerKey) {
+  function showMessage(text, kind, offerKey, offerLog) {
     el.message.textContent = '';
     el.message.className = 'message' + (kind === 'info' ? ' info' : '');
-    const p = document.createElement('div');
-    p.textContent = text;
-    el.message.appendChild(p);
+
+    // Messages are multi-line (the no-backend guidance is numbered), so render
+    // each line separately rather than collapsing the whitespace.
+    String(text)
+      .split('\n')
+      .forEach(function (line) {
+        const p = document.createElement('div');
+        p.textContent = line;
+        el.message.appendChild(p);
+      });
 
     if (offerKey) {
       const button = document.createElement('button');
       button.textContent = 'Add API key…';
       button.addEventListener('click', function () {
         vscode.postMessage({ type: 'addKey' });
+      });
+      el.message.appendChild(button);
+    }
+    if (offerLog) {
+      const button = document.createElement('button');
+      button.textContent = 'Show log';
+      button.addEventListener('click', function () {
+        vscode.postMessage({ type: 'showLog' });
       });
       el.message.appendChild(button);
     }
@@ -47,10 +62,37 @@
     el.message.textContent = '';
   }
 
-  function setBusy(busy) {
+  let ticker = null;
+
+  /**
+   * Show elapsed seconds while compiling. Without it, "Compiling…" is
+   * indistinguishable from "wedged", which is precisely the failure that made
+   * the timeout necessary in the first place.
+   */
+  function setBusy(busy, timeoutSeconds) {
     el.compile.disabled = busy;
     el.cancel.hidden = !busy;
-    el.compile.textContent = busy ? 'Compiling…' : 'Compile';
+
+    if (ticker !== null) {
+      clearInterval(ticker);
+      ticker = null;
+    }
+
+    if (!busy) {
+      el.compile.textContent = 'Compile';
+      return;
+    }
+
+    const started = Date.now();
+    const budget = typeof timeoutSeconds === 'number' && timeoutSeconds > 0 ? timeoutSeconds : null;
+    const render = function () {
+      const elapsed = Math.floor((Date.now() - started) / 1000);
+      el.compile.textContent = budget
+        ? 'Compiling… ' + elapsed + 's / ' + budget + 's'
+        : 'Compiling… ' + elapsed + 's';
+    };
+    render();
+    ticker = setInterval(render, 1000);
   }
 
   function updateBlurb() {
@@ -133,7 +175,7 @@
         break;
 
       case 'compiling':
-        setBusy(true);
+        setBusy(true, msg.timeoutSeconds);
         clearMessage();
         break;
 
@@ -148,12 +190,12 @@
         // Deliberately leaves any previous result on screen and shows no
         // partial output.
         setBusy(false);
-        showMessage('Compilation cancelled.', 'info', false);
+        showMessage('Compilation cancelled.', 'info', false, false);
         break;
 
       case 'error':
         setBusy(false);
-        showMessage(msg.message, 'error', msg.offerKey);
+        showMessage(msg.message, 'error', msg.offerKey, msg.offerLog);
         break;
     }
   });

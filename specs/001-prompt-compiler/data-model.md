@@ -193,7 +193,14 @@ than surfacing a raw payload.
 | `malformed-output` | Response failed schema validation | Compilation produced unusable output; retry |
 | `refused` | Model declined the request | Distinct from failure |
 | `cancelled` | Caller aborted | No result shown |
+| `timeout` | Exceeded the configured wall-clock budget | Nobody answered — distinct from the user cancelling |
 | `network` | Transport failure | Connectivity, not credentials |
+
+**Timeout is enforced by racing, not by signalling.** Aborting the signal is
+necessary but not sufficient: a provider that ignores the signal, or a socket
+that never closes, would leave the caller waiting forever. The compile races
+the provider call against the abort so the budget holds regardless of provider
+cooperation.
 
 ---
 

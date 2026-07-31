@@ -40,6 +40,15 @@ export function groundingEnabled(): boolean {
   return config().get<boolean>('grounding.enabled', true);
 }
 
+/** Wall-clock budget for a whole compile, in milliseconds. 0 disables it. */
+export function timeoutMs(): number {
+  const seconds = config().get<number>('timeoutSeconds', 120);
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return 120_000;
+  }
+  return Math.min(Math.floor(seconds), 900) * 1000;
+}
+
 export function groundingMaxFiles(): number {
   const value = config().get<number>('grounding.maxFiles', 400);
   if (!Number.isFinite(value) || value < 0) {

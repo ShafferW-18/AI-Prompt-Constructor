@@ -110,6 +110,13 @@
           "default": "claude-code",
           "description": "Target preset selected when the panel opens."
         },
+        "promptConstructor.timeoutSeconds": {
+          "type": "number",
+          "default": 120,
+          "minimum": 0,
+          "maximum": 900,
+          "markdownDescription": "Give up on a compile after this many seconds. Prevents a wedged or blocked request from spinning forever. Set to `0` to disable the timeout entirely."
+        },
         "promptConstructor.grounding.enabled": {
           "type": "boolean",
           "default": true,

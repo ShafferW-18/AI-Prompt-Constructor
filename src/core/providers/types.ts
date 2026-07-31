@@ -29,6 +29,8 @@ export type CompileErrorKind =
   | 'refused'
   /** Caller aborted. No result is shown. */
   | 'cancelled'
+  /** Exceeded the configured time budget. Distinct from cancelled: nobody asked. */
+  | 'timeout'
   /** Transport failure. Distinct from a credential problem. */
   | 'network'
   /** Genuinely unclassified. Providers should avoid reaching for this. */

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Grandchild outlives a naive kill of the direct child. The only automatic
+# proof of SC-004.
+cat > /dev/null
+sh -c "sleep 100000" &
+printf "%s\n" "$!"
+sleep 100000

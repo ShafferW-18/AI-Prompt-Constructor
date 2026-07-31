@@ -1,0 +1,3 @@
+#!/bin/sh
+cat > /dev/null
+printf 'Sure! Here is your spec:\n\n%s\n\nHope that helps.\n' '{"title":"T","role":"You are a test.","task":"Do the thing.","objective":"Because.","context":[],"sections":[{"heading":"One","directives":["Do it."]}],"outputFormat":{"medium":"Markdown","structure":[],"tone":""},"constraints":[],"notes":[]}'

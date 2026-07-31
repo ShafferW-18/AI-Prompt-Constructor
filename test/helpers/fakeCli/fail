@@ -1,0 +1,4 @@
+#!/bin/sh
+cat > /dev/null
+printf "Fatal: internal error 0x5f3759df\n" >&2
+exit 2

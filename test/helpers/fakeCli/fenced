@@ -1,0 +1,3 @@
+#!/bin/sh
+cat > /dev/null
+printf '```json\n%s\n```\n' '{"title":"T","role":"You are a test.","task":"Do the thing.","objective":"Because.","context":[],"sections":[{"heading":"One","directives":["Do it."]}],"outputFormat":{"medium":"Markdown","structure":[],"tone":""},"constraints":[],"notes":[]}'

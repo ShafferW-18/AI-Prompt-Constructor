@@ -42,6 +42,11 @@
         "command": "promptConstructor.clearApiKey",
         "title": "Clear Anthropic API Key",
         "category": "Prompt Constructor"
+      },
+      {
+        "command": "promptConstructor.detectClis",
+        "title": "Detect AI CLIs",
+        "category": "Prompt Constructor"
       }
     ],
     "keybindings": [
@@ -67,16 +72,18 @@
           "type": "string",
           "enum": [
             "auto",
+            "local-cli",
             "copilot",
             "anthropic"
           ],
           "default": "auto",
           "enumDescriptions": [
-            "Use Copilot's language models if available, otherwise fall back to the Anthropic API.",
-            "Only use Copilot's language models (no API key needed).",
+            "Try a local AI CLI first, then the editor's own models, then an Anthropic API key.",
+            "Only invoke a local AI CLI you have already signed in to (no API key needed).",
+            "Only use language models provided by your editor (no API key needed).",
             "Only use the Anthropic API (requires an API key)."
           ],
-          "description": "Which backend compiles your prompts."
+          "markdownDescription": "Which backend compiles your prompts. `auto` prefers a local CLI you have already authenticated, because that needs no API key and uses the subscription you already pay for."
         },
         "promptConstructor.anthropic.model": {
           "type": "string",
@@ -103,7 +110,42 @@
         "promptConstructor.copilot.family": {
           "type": "string",
           "default": "",
-          "description": "Pin a specific Copilot model family (for example 'claude-sonnet-4.5' or 'gpt-4o'). Leave empty to auto-select the best available."
+          "markdownDescription": "Pin a specific model family (for example `claude-sonnet-4.5` or `gpt-4o`). Applies across every provider your editor exposes, not just Copilot. Leave empty to auto-select."
+        },
+        "promptConstructor.localCli.preset": {
+          "type": "string",
+          "enum": [
+            "claude-code",
+            "codex",
+            "opencode",
+            "custom"
+          ],
+          "default": "claude-code",
+          "enumDescriptions": [
+            "Claude Code CLI (`claude -p`).",
+            "OpenAI Codex CLI (`codex exec`).",
+            "opencode (`opencode run`).",
+            "A command you specify in promptConstructor.localCli.command."
+          ],
+          "markdownDescription": "Which local AI command-line tool to invoke. The tool supplies its own credentials — this extension never reads them."
+        },
+        "promptConstructor.localCli.path": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Absolute path to the CLI executable. Leave empty to search `PATH` and common install directories. Set this if detection fails — run **Detect AI CLIs** to see where it looked."
+        },
+        "promptConstructor.localCli.command": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Executable name when `promptConstructor.localCli.preset` is `custom`."
+        },
+        "promptConstructor.localCli.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Arguments passed when `promptConstructor.localCli.preset` is `custom`. The prompt is written to the tool's standard input, not appended here."
         },
         "promptConstructor.defaultTarget": {
           "type": "string",

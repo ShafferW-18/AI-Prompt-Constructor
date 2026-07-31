@@ -1,0 +1,8 @@
+#!/bin/sh
+# Errors on empty stdin: proves the provider wrote the prompt and closed it.
+input=$(cat)
+if [ -z "$input" ]; then
+  printf "Error: no input on stdin\n" >&2
+  exit 3
+fi
+printf "{\"received\":%s}" "${#input}"

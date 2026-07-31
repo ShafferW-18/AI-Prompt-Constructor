@@ -1,0 +1,6 @@
+#!/bin/sh
+# stderr output WITH exit 0. Treating stderr as failure would break every
+# tool that logs progress there.
+cat > /dev/null
+printf '[info] thinking...\n[info] done\n' >&2
+printf '%s' '{"title":"T","role":"You are a test.","task":"Do the thing.","objective":"Because.","context":[],"sections":[{"heading":"One","directives":["Do it."]}],"outputFormat":{"medium":"Markdown","structure":[],"tone":""},"constraints":[],"notes":[]}'

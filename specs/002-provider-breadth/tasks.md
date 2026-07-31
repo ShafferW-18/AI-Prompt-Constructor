@@ -27,9 +27,9 @@ robustness and control around it.
 
 ## Phase 1: Setup
 
-- [ ] T001 Create the nine fake executables in `test/helpers/fakeCli/` per `contracts/local-cli.contract.md` § Test doubles (`ok`, `fenced`, `prose`, `noisy`, `unauth`, `fail`, `hang`, `spawner`, `needs-input`), each marked executable and committed with its mode bit
-- [ ] T002 [P] Add the `promptConstructor.localCli.*` settings block to `package.json` (`preset`, `path`, `command`, `args`) and extend the `provider` enum with `local-cli`
-- [ ] T003 [P] Declare the `promptConstructor.detectClis` command ("Detect AI CLIs") in `package.json`
+- [x] T001 Create the nine fake executables in `test/helpers/fakeCli/` per `contracts/local-cli.contract.md` § Test doubles (`ok`, `fenced`, `prose`, `noisy`, `unauth`, `fail`, `hang`, `spawner`, `needs-input`), each marked executable and committed with its mode bit
+- [x] T002 [P] Add the `promptConstructor.localCli.*` settings block to `package.json` (`preset`, `path`, `command`, `args`) and extend the `provider` enum with `local-cli`
+- [x] T003 [P] Declare the `promptConstructor.detectClis` command ("Detect AI CLIs") in `package.json`
 
 **Checkpoint**: settings and fakes exist; nothing behaves differently yet.
 

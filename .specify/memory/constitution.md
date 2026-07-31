@@ -1,41 +1,50 @@
 <!--
 SYNC IMPACT REPORT
-Version change: (none) → 1.0.0
-Rationale: Initial ratification. No prior version existed; template placeholders
-replaced with concrete governance for the AI Prompt Constructor project.
+Version change: 1.0.0 → 1.1.0
 
-Principles defined (6; template shipped 5 slots, expanded to 6):
-  - I.   Portable Core (NON-NEGOTIABLE)
-  - II.  Tool-Agnostic by Construction
-  - III. Structured Intermediate Representation
-  - IV.  Zero-Config First Run
-  - V.   Local and Private
-  - VI.  Testable Core
+Rationale: MINOR. Principle IV's guidance is materially widened and a new
+prohibition is added within it. No principle is removed or redefined
+incompatibly, so not MAJOR; the change alters meaning rather than wording, so
+not PATCH.
 
-Sections added:
-  - Architectural Constraints (template slot SECTION_2)
-  - Development Workflow and Quality Gates (template slot SECTION_3)
-  - Governance
+Modified principles:
+  - IV. Zero-Config First Run
+      WAS: "The VS Code Language Model API (the user's existing Copilot
+            entitlement) MUST be attempted first."
+      NOW: "At least one credential-free backend MUST be attempted before any
+            credential is requested," with the choice of which one demoted to a
+            user preference.
+      Why: the original mechanism assumed Copilot was the only credential-free
+      path. It is not. An already-authenticated local CLI invoked as a
+      subprocess (verified working on the owner's machine via enterprise SSO,
+      `claude -p`, ~15-22s) is equally credential-free. The principle's intent
+      and rationale are unchanged; only the mandated mechanism is relaxed.
+      ADDED within IV: an explicit prohibition on reading, copying, or replaying
+      another tool's stored credentials. Composing with a vendor's own client is
+      permitted; lifting its tokens is not. Stated because the shortcut is
+      tempting, breaches vendor terms, and would be published publicly.
 
-Sections removed: none
+Principles unchanged: I, II, III, V, VI.
+Sections added: none. Sections removed: none.
 
 Templates requiring updates:
   - .specify/templates/plan-template.md ...... ✅ no change required
-      "Constitution Check" gate at line 39 is generic
-      ("[Gates determined based on constitution file]") and resolves against
-      this file at plan time.
+      Constitution Check gate is generic and resolves against this file.
   - .specify/templates/spec-template.md ...... ✅ no change required
-      (contains no constitution/principle/gate references)
   - .specify/templates/tasks-template.md ..... ✅ no change required
-      (contains no constitution/principle/gate references)
   - .specify/templates/checklist-template.md . ✅ no change required
   - .claude/skills/speckit-*/SKILL.md ........ ✅ no change required
-      (agent-generic; no hardcoded agent-specific names needing correction)
-  - README.md ................................ ⚠ pending
-      Not yet authored. Must state Principles IV and V verbatim in user-facing
-      terms (no API key required to try; no telemetry) when created.
+  - README.md ................................ ✅ resolved at 1.1.0
+      Authored during feature 001; states Principles IV and V in user-facing
+      terms. Feature 002 must update its backend section for CLI-first
+      resolution.
 
-Deferred TODOs: none. All placeholder tokens resolved.
+Known stale references, deliberately left as historical record:
+  - specs/001-prompt-compiler/plan.md, Constitution Check row IV, cites the
+      superseded "vscode.lm attempted first" gate. It accurately describes what
+      feature 001 was built against. Feature 002's plan states the 1.1.0 gate.
+
+Deferred TODOs: none.
 -->
 
 # AI Prompt Constructor Constitution
@@ -99,16 +108,32 @@ rather than dependent on model mood.
 ### IV. Zero-Config First Run
 
 A user with no API key MUST be able to install the extension and compile a
-prompt. The VS Code Language Model API (the user's existing Copilot entitlement)
-MUST be attempted first; an Anthropic API key stored in `SecretStorage` is the
-fallback. The extension MUST NOT prompt for a key on activation, and MUST NOT
-block its primary command behind key entry.
+prompt. At least one credential-free backend MUST be attempted before any
+credential is requested. The extension MUST NOT prompt for a key on activation,
+and MUST NOT block its primary command behind key entry.
 
-API keys MUST be stored only in `SecretStorage`. Writing a key to settings,
-workspace state, disk, or logs is prohibited.
+**Which** credential-free backend is preferred is a user preference, not a
+governance rule. Any backend that authenticates without the extension handling a
+credential satisfies this principle — the editor's own model access, or an
+already-authenticated local CLI invoked as a subprocess.
+
+The extension MUST NOT read, copy, or replay credentials belonging to another
+tool. Composing with a vendor's own authenticated client is permitted; lifting
+that client's stored tokens and using them directly is not. The distinction is
+that in the permitted case the credential never enters this extension's process.
+
+API keys the user supplies to this extension MUST be stored only in
+`SecretStorage`. Writing a key to settings, workspace state, disk, or logs is
+prohibited.
 
 *Rationale*: Shareability is an explicit project goal. A tool that demands
 account setup and billing before first value is a tool colleagues bounce off.
+The original wording named the editor's Language Model API as the mandatory
+first attempt, on the assumption it was the only credential-free path. It is
+not, so the mechanism has been demoted to preference while the intent stands.
+The credential-handling rule is stated explicitly because the tempting
+shortcut — reusing another tool's saved subscription tokens — would breach
+vendor terms and is not a trade this project makes.
 
 ### V. Local and Private
 
@@ -188,4 +213,4 @@ written justification in the plan's Complexity Tracking section. Principle I
 admits no justification: a `vscode` import in `src/core/` fails the gate
 unconditionally.
 
-**Version**: 1.0.0 | **Ratified**: 2026-07-31 | **Last Amended**: 2026-07-31
+**Version**: 1.1.0 | **Ratified**: 2026-07-31 | **Last Amended**: 2026-07-31

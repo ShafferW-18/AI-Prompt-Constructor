@@ -7,6 +7,11 @@ const watch = process.argv.includes('--watch');
 const problemMatcherPlugin = {
   name: 'problem-matcher',
   setup(build) {
+    // The begin/end pair is what .vscode/tasks.json's background problem
+    // matcher keys on to know when a watch rebuild starts and finishes.
+    build.onStart(() => {
+      console.log('[watch] build started');
+    });
     build.onEnd((result) => {
       for (const { text, location } of result.errors) {
         console.error(`✘ [ERROR] ${text}`);
@@ -14,7 +19,7 @@ const problemMatcherPlugin = {
           console.error(`    ${location.file}:${location.line}:${location.column}`);
         }
       }
-      console.log(`[${new Date().toLocaleTimeString()}] build finished`);
+      console.log('[watch] build finished');
     });
   },
 };

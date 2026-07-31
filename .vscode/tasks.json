@@ -1,22 +1,67 @@
 {
   "version": "2.0.0",
+  // These are `shell` tasks rather than `npm` tasks on purpose.
+  //
+  // VS Code runs tasks in a NON-INTERACTIVE shell (`bash -c`), which does not
+  // source ~/.bashrc. nvm installs itself into ~/.bashrc, so when VS Code is
+  // launched from a desktop icon rather than a terminal, `npm` is not on PATH
+  // and the task dies with exit code 127.
+  //
+  // Sourcing nvm.sh explicitly fixes it without hardcoding a Node version. The
+  // `[ -s ... ] &&` guard means this is also correct for anyone using a system
+  // Node install and no nvm at all — the sourcing is simply skipped.
+  //
+  // Use $HOME, not ${HOME}: VS Code would try to resolve ${...} as one of its
+  // own variables before bash ever sees it.
   "tasks": [
     {
-      "type": "npm",
-      "script": "build",
-      "group": "build",
-      "problemMatcher": "$esbuild",
       "label": "npm: build",
+      "type": "shell",
+      "command": "export NVM_DIR=\"$HOME/.nvm\"; [ -s \"$NVM_DIR/nvm.sh\" ] && . \"$NVM_DIR/nvm.sh\"; npm run build",
+      "group": "build",
+      // Not "$esbuild" — that matcher ships with a third-party extension and
+      // VS Code errors out if it cannot resolve it. esbuild already prints
+      // errors with file:line, so an empty matcher is honest here.
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "clear": true },
       "detail": "Bundle the extension to dist/extension.js"
     },
     {
-      "type": "npm",
-      "script": "watch",
+      "label": "npm: watch",
+      "type": "shell",
+      "command": "export NVM_DIR=\"$HOME/.nvm\"; [ -s \"$NVM_DIR/nvm.sh\" ] && . \"$NVM_DIR/nvm.sh\"; npm run watch",
       "group": "build",
       "isBackground": true,
-      "problemMatcher": "$esbuild-watch",
-      "label": "npm: watch",
+      // Inline background matcher keyed on the begin/end lines emitted by the
+      // plugin in esbuild.js, so VS Code can tell when a rebuild has settled.
+      "problemMatcher": {
+        "owner": "esbuild",
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        "pattern": {
+          "regexp": "^\\s*(.*):(\\d+):(\\d+):\\s+(warning|error):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^\\[watch\\] build started$",
+          "endsPattern": "^\\[watch\\] build finished$"
+        }
+      },
+      "presentation": { "reveal": "silent" },
       "detail": "Rebuild on change"
+    },
+    {
+      "label": "npm: check",
+      "type": "shell",
+      "command": "export NVM_DIR=\"$HOME/.nvm\"; [ -s \"$NVM_DIR/nvm.sh\" ] && . \"$NVM_DIR/nvm.sh\"; npm run check",
+      "group": "test",
+      // $tsc is genuinely built in to VS Code, unlike $esbuild.
+      "problemMatcher": "$tsc",
+      "detail": "Type-check and run the test suite"
     }
   ]
 }

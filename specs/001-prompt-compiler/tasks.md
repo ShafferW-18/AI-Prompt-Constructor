@@ -119,10 +119,10 @@ Single project, repository root. `src/core/` (portable engine), `src/extension/`
 
 **Independent test**: Quickstart Scenario 2 — clear the stored key, compile, confirm success with no credential prompt, then confirm the credential never appears in settings or on disk.
 
-- [ ] T036 [US2] Create `src/extension/providers/vscodeLm.ts` implementing `LlmProvider` with `supportsConstrainedDecoding: false`: enumerate via `vscode.lm.selectChatModels({ vendor: 'copilot' })` filtered by the optional pinned family, prepend the `system` string as a leading `LanguageModelChatMessage.User(...)` (this API has no system role), and accumulate `for await (const chunk of response.text)`
-- [ ] T037 [US2] Create `src/extension/providers/resolve.ts` implementing `auto | copilot | anthropic` selection with Copilot-preferred fallback, invoked only from user-initiated commands so the VS Code consent dialog is legal
-- [ ] T038 [US2] Map `LanguageModelError` codes onto the `CompileError` taxonomy in `src/extension/providers/vscodeLm.ts` so `consent-denied`, `unauthorized`, and `network` are distinguishable (SC-006)
-- [ ] T039 [US2] Implement the no-backend guidance path in `src/extension/providers/resolve.ts`: when neither a Copilot model nor a credential is available, explain both options and offer to store a credential rather than surfacing a raw error
+- [x] T036 [US2] Create `src/extension/providers/vscodeLm.ts` implementing `LlmProvider` with `supportsConstrainedDecoding: false`: enumerate via `vscode.lm.selectChatModels({ vendor: 'copilot' })` filtered by the optional pinned family, prepend the `system` string as a leading `LanguageModelChatMessage.User(...)` (this API has no system role), and accumulate `for await (const chunk of response.text)`
+- [x] T037 [US2] Create `src/extension/providers/resolve.ts` implementing `auto | copilot | anthropic` selection with Copilot-preferred fallback, invoked only from user-initiated commands so the VS Code consent dialog is legal
+- [x] T038 [US2] Map `LanguageModelError` codes onto the `CompileError` taxonomy in `src/extension/providers/vscodeLm.ts` so `consent-denied`, `unauthorized`, and `network` are distinguishable (SC-006)
+- [x] T039 [US2] Implement the no-backend guidance path in `src/extension/providers/resolve.ts`: when neither a Copilot model nor a credential is available, explain both options and offer to store a credential rather than surfacing a raw error
 - [ ] T040 [US2] Execute Scenario 2 of `specs/001-prompt-compiler/quickstart.md` in the Extension Development Host, including the credential-hygiene grep confirming no key in settings or workspace files
 
 **Checkpoint**: Zero-config first run works; the extension is now genuinely shareable.

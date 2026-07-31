@@ -66,7 +66,7 @@ robustness and control around it.
 - [x] T015 [US1] Construct and return `LocalCliProvider` from `src/extension/providers/resolve.ts`, resolving the tool before spawning so "not installed" is decided without starting a process
 - [x] T016 [US1] Show the CLI label and its resolved path in the status line via `src/extension/panel.ts`, so the user can tell which binary answered (FR-015)
 - [x] T034 [US1] Autodetect an installed CLI in `src/extension/providers/resolve.ts` when the configured preset is missing: under automatic preference only, fall back to any other installed preset via `resolveFirstAvailable` in `src/core/cliResolve.ts`. A forced backend still never substitutes. Added after implementation — without it, someone with Codex but not Claude Code gets "no backend" while a usable tool sits on the machine (FR-002, FR-013)
-- [ ] T017 [US1] Execute Scenario 1 of `specs/002-provider-breadth/quickstart.md` in the Extension Development Host
+- [x] T017 [US1] Execute Scenario 1 of `specs/002-provider-breadth/quickstart.md` in the Extension Development Host
 
 **Checkpoint**: the feature's whole point is delivered. Everything after this is robustness and control.
 

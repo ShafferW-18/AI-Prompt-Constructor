@@ -24,7 +24,7 @@
   /** Restore across panel hide/show so an in-progress intent is never lost. */
   const saved = vscode.getState() || {};
 
-  function showMessage(text, kind, offerKey, offerLog) {
+  function showMessage(text, kind, offerKey, offerLog, remedy) {
     el.message.textContent = '';
     el.message.className = 'message' + (kind === 'info' ? ' info' : '');
 
@@ -37,6 +37,24 @@
         p.textContent = line;
         el.message.appendChild(p);
       });
+
+    if (remedy) {
+      // Shown, not run. Signing someone in is not ours to do on their behalf.
+      const line = document.createElement('div');
+      line.className = 'remedy';
+      line.textContent = remedy.label + ': ';
+      const code = document.createElement('code');
+      code.textContent = remedy.command;
+      line.appendChild(code);
+      el.message.appendChild(line);
+
+      const copy = document.createElement('button');
+      copy.textContent = 'Copy command';
+      copy.addEventListener('click', function () {
+        vscode.postMessage({ type: 'copy', text: remedy.command });
+      });
+      el.message.appendChild(copy);
+    }
 
     if (offerKey) {
       const button = document.createElement('button');
@@ -195,7 +213,7 @@
 
       case 'error':
         setBusy(false);
-        showMessage(msg.message, 'error', msg.offerKey, msg.offerLog);
+        showMessage(msg.message, 'error', msg.offerKey, msg.offerLog, msg.remedy);
         break;
     }
   });

@@ -153,3 +153,16 @@ pre {
   border: 1px solid var(--vscode-panel-border, transparent);
   border-radius: 2px;
 }
+
+/* A suggested shell command. Shown so the user can run it themselves — the
+   extension never executes a sign-in flow on their behalf. */
+.remedy {
+  margin-top: 0.5rem;
+}
+
+.remedy code {
+  font-family: var(--vscode-editor-font-family);
+  padding: 0.1rem 0.3rem;
+  border-radius: 2px;
+  background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.15));
+}

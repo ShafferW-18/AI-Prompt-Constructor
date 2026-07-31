@@ -256,7 +256,13 @@ export class PromptPanel {
         offerKey: err.kind === 'no-backend' || err.kind === 'unauthorized',
         // A timeout or an unclassified failure is the case where the staged log
         // is the only way to tell what actually stalled.
-        offerLog: err.kind === 'timeout' || err.kind === 'unknown' || err.kind === 'network',
+        offerLog:
+          err.kind === 'timeout' ||
+          err.kind === 'unknown' ||
+          err.kind === 'network' ||
+          err.kind === 'backend-failed',
+        // A shell command the user runs themselves — displayed, never executed.
+        remedy: err.remedy ?? null,
       });
     } finally {
       if (this.inFlight === controller) {

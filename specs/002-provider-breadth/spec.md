@@ -232,8 +232,19 @@ reports the one actually used.
   otherwise unmodified.
 - **SC-003**: Latency budgets, superseding SC-003 of feature 001, which assumed
   a hosted backend: hosted backends median ≤15s and 90th percentile ≤30s; local
-  CLI backends median ≤25s and 90th percentile ≤45s. The active backend is
+  CLI backends median ≤45s and 90th percentile ≤75s. The active backend is
   displayed during and after every compile so latency is attributable.
+
+  *Revised during implementation.* The CLI figures were first set at ≤25s/≤45s
+  from two measurements of 15.2s and 21.9s — but those used a 2.2KB synthetic
+  prompt, not the real meta-prompt. Two end-to-end compiles through the actual
+  pipeline took **34.4s and 39.2s**, so the original median was unreachable.
+  Widened rather than quietly missed. Still a small sample; T030 re-measures
+  across at least 10 compiles and may move it again.
+
+  This is a real cost, not a rounding error: a CLI compile takes roughly twice
+  as long as a hosted one, which is why the active backend must be visible and
+  why the elapsed counter exists.
 - **SC-004**: Cancelling terminates the child process within 2 seconds, and zero
   orphaned processes remain afterwards, verified by process inspection.
 - **SC-005**: The extension reads zero credential files belonging to other

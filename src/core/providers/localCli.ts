@@ -90,7 +90,9 @@ export class LocalCliProvider implements LlmProvider {
   constructor(options: LocalCliProviderOptions) {
     this.preset = options.preset;
     this.executable = options.executable;
-    this.label = options.preset.label;
+    // "CLI" suffix so the status line does not read "Claude Code · Claude Code"
+    // when the compile target happens to share the tool's name.
+    this.label = `${options.preset.label} CLI`;
   }
 
   /** Absolute path of the binary actually invoked, for the status line. */
@@ -193,7 +195,9 @@ export class LocalCliProvider implements LlmProvider {
               );
               return;
             }
-            resolve({ text: stdout, modelId: `${this.preset.id} (${this.executable})` });
+            // The binary that answered is the most informative thing we can
+            // report — a CLI does not tell us which model it chose.
+            resolve({ text: stdout, modelId: this.executable });
             return;
           }
 

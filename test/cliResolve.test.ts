@@ -75,7 +75,10 @@ describe('tier 2 — inherited PATH', () => {
     symlinkSync(real, link);
     const r = resolveTool(fakePreset('linked-tool'), { env: { PATH: tmp }, home: '/nonexistent' });
     expect(r.foundBy).toBe('path');
-    expect(r.path).toBe(real);
+    // Invoke the link, report the target. Caching the target would break the
+    // moment a self-updating tool replaces its version directory.
+    expect(r.path).toBe(link);
+    expect(r.realPath).toBe(real);
   });
 });
 

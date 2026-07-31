@@ -62,9 +62,9 @@ robustness and control around it.
 
 **Independent test**: Scenario 1 of `specs/002-provider-breadth/quickstart.md` — clear the key, force `local-cli`, compile successfully.
 
-- [ ] T014 [US1] Add `localCli` accessors (`preset`, `path`, `command`, `args`) to `src/extension/config.ts` with the same validation-and-fallback discipline as the existing settings
-- [ ] T015 [US1] Construct and return `LocalCliProvider` from `src/extension/providers/resolve.ts`, resolving the tool before spawning so "not installed" is decided without starting a process
-- [ ] T016 [US1] Show the CLI label and its resolved path in the status line via `src/extension/panel.ts`, so the user can tell which binary answered (FR-015)
+- [x] T014 [US1] Add `localCli` accessors (`preset`, `path`, `command`, `args`) to `src/extension/config.ts` with the same validation-and-fallback discipline as the existing settings
+- [x] T015 [US1] Construct and return `LocalCliProvider` from `src/extension/providers/resolve.ts`, resolving the tool before spawning so "not installed" is decided without starting a process
+- [x] T016 [US1] Show the CLI label and its resolved path in the status line via `src/extension/panel.ts`, so the user can tell which binary answered (FR-015)
 - [ ] T017 [US1] Execute Scenario 1 of `specs/002-provider-breadth/quickstart.md` in the Extension Development Host
 
 **Checkpoint**: the feature's whole point is delivered. Everything after this is robustness and control.
@@ -100,9 +100,9 @@ robustness and control around it.
 
 **Independent test**: Scenario 3 of quickstart — force each backend and confirm the reported one matches.
 
-- [ ] T023 [US4] Implement `auto` ordering (local CLI → editor models → API key) in `src/extension/providers/resolve.ts`, and make a forced-but-unavailable backend an error rather than a silent substitution — a user who set `anthropic` and quietly got Copilot output could never notice (FR-014)
-- [ ] T024 [US4] Render `CompileError.remedy` as an action button in `src/extension/panel.ts` and `media/panel.js`, so "run `claude` to sign in" is one click rather than prose
-- [ ] T025 [US4] Log backend resolution and child-process lifecycle through `src/extension/log.ts` (FR-016)
+- [x] T023 [US4] Implement `auto` ordering (local CLI → editor models → API key) in `src/extension/providers/resolve.ts`, and make a forced-but-unavailable backend an error rather than a silent substitution — a user who set `anthropic` and quietly got Copilot output could never notice (FR-014)
+- [x] T024 [US4] Render `CompileError.remedy` as an action button in `src/extension/panel.ts` and `media/panel.js`, so "run `claude` to sign in" is one click rather than prose
+- [x] T025 [US4] Log backend resolution and child-process lifecycle through `src/extension/log.ts` (FR-016)
 - [ ] T026 [US4] Execute Scenario 3 of `specs/002-provider-breadth/quickstart.md`, covering all four forced/auto combinations
 
 ---

@@ -52,7 +52,13 @@ export type CompileErrorKind =
  */
 export interface CompileRemedy {
   label: string;
-  /** Shell command to surface. Displayed, never executed automatically. */
+  /**
+   * A **shell** command the user should run in a terminal, e.g. `claude`.
+   *
+   * Always displayed, never executed automatically — running a sign-in flow on
+   * someone's behalf is not ours to do. In-editor actions are surfaced as
+   * dedicated buttons instead of squeezed through this field.
+   */
   command: string;
 }
 

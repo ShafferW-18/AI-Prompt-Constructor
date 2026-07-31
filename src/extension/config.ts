@@ -3,7 +3,8 @@ import type { Effort } from '../core/providers/anthropic.js';
 
 /** Typed access to the `promptConstructor.*` settings. */
 
-export type ProviderPreference = 'auto' | 'copilot' | 'anthropic';
+/** Must stay in step with the `promptConstructor.provider` enum in package.json. */
+export type ProviderPreference = 'auto' | 'local-cli' | 'copilot' | 'anthropic';
 
 const SECTION = 'promptConstructor';
 
@@ -11,9 +12,18 @@ function config(): vscode.WorkspaceConfiguration {
   return vscode.workspace.getConfiguration(SECTION);
 }
 
+const PROVIDER_PREFERENCES: readonly ProviderPreference[] = [
+  'auto',
+  'local-cli',
+  'copilot',
+  'anthropic',
+];
+
 export function providerPreference(): ProviderPreference {
   const value = config().get<string>('provider', 'auto');
-  return value === 'copilot' || value === 'anthropic' ? value : 'auto';
+  return (PROVIDER_PREFERENCES as readonly string[]).includes(value)
+    ? (value as ProviderPreference)
+    : 'auto';
 }
 
 export function anthropicModel(): string {
@@ -27,9 +37,27 @@ export function anthropicEffort(): Effort {
   return (allowed.includes(value) ? value : 'medium') as Effort;
 }
 
-/** Empty string means "auto-select whatever Copilot offers". */
+/** Empty string means "auto-select whatever the editor offers". */
 export function copilotFamily(): string {
   return config().get<string>('copilot.family', '').trim();
+}
+
+export function localCliPreset(): string {
+  const value = config().get<string>('localCli.preset', 'claude-code').trim();
+  return value === '' ? 'claude-code' : value;
+}
+
+/** Absolute path override. Empty means "search for it". */
+export function localCliPath(): string {
+  return config().get<string>('localCli.path', '').trim();
+}
+
+/** Command and args used only when the preset is `custom`. */
+export function localCliCustom(): { command: string; args: string[] } {
+  const command = config().get<string>('localCli.command', '').trim();
+  const raw = config().get<unknown>('localCli.args', []);
+  const args = Array.isArray(raw) ? raw.filter((a): a is string => typeof a === 'string') : [];
+  return { command, args };
 }
 
 export function defaultTargetId(): string {

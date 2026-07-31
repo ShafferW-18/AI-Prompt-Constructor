@@ -21,8 +21,21 @@ export type FoundBy = 'configured' | 'path' | 'known-dir' | 'not-found';
 
 export interface ResolvedTool {
   preset: CliPreset;
-  /** Absolute, symlink-resolved path. Undefined when not found. */
+  /**
+   * The path to invoke. This is the candidate as found — the symlink, not its
+   * target.
+   *
+   * Deliberate: `claude` is a symlink into a version-pinned directory
+   * (`~/.local/share/claude/versions/2.1.220`). Caching the resolved target
+   * would break the moment the tool self-updates and that version directory is
+   * removed. The stable path keeps working across updates.
+   */
   path: string | undefined;
+  /**
+   * What `path` points at, when it is a symlink. Diagnostics only — never
+   * invoked. Useful because it usually reveals the tool's version.
+   */
+  realPath: string | undefined;
   foundBy: FoundBy;
   /**
    * Every location examined, in order — populated on success as well as
@@ -75,8 +88,12 @@ function isExecutableFile(candidate: string): boolean {
   }
 }
 
-function resolvedPathOf(candidate: string): string | undefined {
-  return isExecutableFile(candidate) ? realpathSync(candidate) : undefined;
+/** Validate through the symlink, but report the candidate itself as invocable. */
+function inspect(candidate: string): { path: string; realPath: string } | undefined {
+  if (!isExecutableFile(candidate)) {
+    return undefined;
+  }
+  return { path: candidate, realPath: realpathSync(candidate) };
 }
 
 const cache = new Map<string, ResolvedTool>();
@@ -114,10 +131,11 @@ export function resolveTool(preset: CliPreset, options: ResolveOptions = {}): Re
   const configured = options.configuredPath?.trim();
   if (configured) {
     searched.push(configured);
-    const found = isAbsolute(configured) ? resolvedPathOf(configured) : undefined;
+    const found = isAbsolute(configured) ? inspect(configured) : undefined;
     return record({
       preset,
-      path: found,
+      path: found?.path,
+      realPath: found?.realPath,
       foundBy: found ? 'configured' : 'not-found',
       searched,
     });
@@ -127,9 +145,9 @@ export function resolveTool(preset: CliPreset, options: ResolveOptions = {}): Re
   for (const dir of (env.PATH ?? '').split(delimiter).filter(Boolean)) {
     const candidate = join(dir, preset.command);
     searched.push(candidate);
-    const found = resolvedPathOf(candidate);
+    const found = inspect(candidate);
     if (found) {
-      return record({ preset, path: found, foundBy: 'path', searched });
+      return record({ preset, path: found.path, realPath: found.realPath, foundBy: 'path', searched });
     }
   }
 
@@ -140,11 +158,11 @@ export function resolveTool(preset: CliPreset, options: ResolveOptions = {}): Re
       continue;
     }
     searched.push(candidate);
-    const found = resolvedPathOf(candidate);
+    const found = inspect(candidate);
     if (found) {
-      return record({ preset, path: found, foundBy: 'known-dir', searched });
+      return record({ preset, path: found.path, realPath: found.realPath, foundBy: 'known-dir', searched });
     }
   }
 
-  return record({ preset, path: undefined, foundBy: 'not-found', searched });
+  return record({ preset, path: undefined, realPath: undefined, foundBy: 'not-found', searched });
 }

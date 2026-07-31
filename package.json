@@ -20,6 +20,9 @@
     "codex"
   ],
   "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
   "activationEvents": [],
   "contributes": {
     "commands": [

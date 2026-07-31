@@ -107,7 +107,7 @@ Single project, repository root. `src/core/` (portable engine), `src/extension/`
 - [x] T032 [P] [US1] Create `media/panel.js` handling the webview message protocol and rendering state transitions per data-model.md § State transitions
 - [x] T033 [US1] Wire the panel↔extension message protocol across `src/extension/panel.ts` and `media/panel.js`: compile, cancel, copy, change-target. Enforce the invariant that cancellation displays no partial output and leaves any prior result intact
 - [x] T034 [US1] Implement the `setApiKey` and `clearApiKey` commands in `src/extension/extension.ts` using `src/extension/secrets.ts`
-- [ ] T035 [US1] Run `npm run build`, launch the Extension Development Host, and execute Quickstart Scenario 1 including the empty-intent negative check
+- [x] T035 [US1] Run `npm run build`, launch the Extension Development Host, and execute Quickstart Scenario 1 including the empty-intent negative check
 
 **Checkpoint**: US1 is a shippable MVP on the Anthropic path.
 
@@ -123,7 +123,7 @@ Single project, repository root. `src/core/` (portable engine), `src/extension/`
 - [x] T037 [US2] Create `src/extension/providers/resolve.ts` implementing `auto | copilot | anthropic` selection with Copilot-preferred fallback, invoked only from user-initiated commands so the VS Code consent dialog is legal
 - [x] T038 [US2] Map `LanguageModelError` codes onto the `CompileError` taxonomy in `src/extension/providers/vscodeLm.ts` so `consent-denied`, `unauthorized`, and `network` are distinguishable (SC-006)
 - [x] T039 [US2] Implement the no-backend guidance path in `src/extension/providers/resolve.ts`: when neither a Copilot model nor a credential is available, explain both options and offer to store a credential rather than surfacing a raw error
-- [ ] T040 [US2] Execute Scenario 2 of `specs/001-prompt-compiler/quickstart.md` in the Extension Development Host, including the credential-hygiene grep confirming no key in settings or workspace files
+- [x] T040 [US2] Execute Scenario 2 of `specs/001-prompt-compiler/quickstart.md` in the Extension Development Host, including the credential-hygiene grep confirming no key in settings or workspace files
 
 **Checkpoint**: Zero-config first run works; the extension is now genuinely shareable.
 
@@ -139,7 +139,7 @@ Single project, repository root. `src/core/` (portable engine), `src/extension/`
 - [x] T042 [US3] Wire `grounding.enabled` and `grounding.maxFiles` through `src/extension/config.ts` into the compile path, and set `truncated` when the limit is reached
 - [x] T043 [US3] Add a "view collected context" affordance to `src/extension/panel.ts` and `media/panel.js` showing exactly what will be sent, before sending (FR-019 — this is what makes Constitution V credible rather than merely asserted)
 - [x] T044 [P] [US3] Create `test/repo.test.ts` asserting `formatRepoContext()` states truncation when flagged and emits nothing when context is absent (FR-020)
-- [ ] T045 [US3] Execute Scenario 3 of `specs/001-prompt-compiler/quickstart.md` including the SC-004 path-existence measurement, plus the grounding-disabled and no-folder negative checks
+- [x] T045 [US3] Execute Scenario 3 of `specs/001-prompt-compiler/quickstart.md` including the SC-004 path-existence measurement, plus the grounding-disabled and no-folder negative checks
 
 **Checkpoint**: The differentiator over a browser chat window is live and measured.
 
@@ -151,9 +151,9 @@ Single project, repository root. `src/core/` (portable engine), `src/extension/`
 
 **Independent test**: Quickstart Scenario 4 — select rough text, invoke the command, confirm the panel opens pre-populated and compiles.
 
-- [ ] T046 [US4] Implement the `compileSelection` command in `src/extension/extension.ts`, reading the active editor selection and opening the panel pre-populated
-- [ ] T047 [US4] Confirm the `editorHasSelection` when-clause in `package.json` hides the context-menu entry when nothing is selected
-- [ ] T048 [US4] Execute Scenario 4 of `specs/001-prompt-compiler/quickstart.md` in the Extension Development Host
+- [x] T046 [US4] Implement the `compileSelection` command in `src/extension/extension.ts`, reading the active editor selection and opening the panel pre-populated
+- [x] T047 [US4] Confirm the `editorHasSelection` when-clause in `package.json` hides the context-menu entry when nothing is selected
+- [x] T048 [US4] Execute Scenario 4 of `specs/001-prompt-compiler/quickstart.md` in the Extension Development Host
 
 **Checkpoint**: All four user stories delivered.
 
@@ -162,13 +162,13 @@ Single project, repository root. `src/core/` (portable engine), `src/extension/`
 ## Phase 7: Polish & Cross-Cutting Concerns
 
 - [ ] T049 Execute Scenario 5 of `specs/001-prompt-compiler/quickstart.md` (failure handling): induce network loss, invalid credential, declined consent, and mid-compile cancellation, confirming each yields a specific human-readable cause and never a raw payload (SC-006)
-- [ ] T050 Execute Scenario 6 of `specs/001-prompt-compiler/quickstart.md` (constitution and privacy gates): confirm `core-purity.test.ts` passes, audit `package.json` to confirm no telemetry or analytics dependency is declared and no such call exists in `src/` (FR-024), observe outbound connections during a compile to verify SC-007, and verify SC-008 by adding a throwaway preset and confirming `git diff --name-only` lists exactly one source file
-- [ ] T051 [P] Create `README.md` covering install, the two backend paths, the target presets, and the privacy posture — stating Principles IV and V in user-facing terms (flagged ⚠ pending in the constitution's Sync Impact Report)
-- [ ] T052 [P] Create `LICENSE` with the MIT text declared in `package.json`
-- [ ] T053 [P] Create `CHANGELOG.md` with the 0.1.0 entry
-- [ ] T054 [P] Create `.vscodeignore` excluding `src/`, `test/`, `specs/`, `.specify/`, and config files from the packaged artifact
-- [ ] T055 Run `npm run package` and confirm a `.vsix` builds cleanly, keeping distribution options open (public marketplace or direct file) per the spec's deferred-distribution assumption
-- [ ] T056 Final `npm run check`, then commit with the repo-local identity
+- [x] T050 Execute Scenario 6 of `specs/001-prompt-compiler/quickstart.md` (constitution and privacy gates): confirm `core-purity.test.ts` passes, audit `package.json` to confirm no telemetry or analytics dependency is declared and no such call exists in `src/` (FR-024), observe outbound connections during a compile to verify SC-007, and verify SC-008 by adding a throwaway preset and confirming `git diff --name-only` lists exactly one source file
+- [x] T051 [P] Create `README.md` covering install, the two backend paths, the target presets, and the privacy posture — stating Principles IV and V in user-facing terms (flagged ⚠ pending in the constitution's Sync Impact Report)
+- [x] T052 [P] Create `LICENSE` with the MIT text declared in `package.json`
+- [x] T053 [P] Create `CHANGELOG.md` with the 0.1.0 entry
+- [x] T054 [P] Create `.vscodeignore` excluding `src/`, `test/`, `specs/`, `.specify/`, and config files from the packaged artifact
+- [x] T055 Run `npm run package` and confirm a `.vsix` builds cleanly, keeping distribution options open (public marketplace or direct file) per the spec's deferred-distribution assumption
+- [x] T056 Final `npm run check`, then commit with the repo-local identity
 
 ---
 

@@ -1,0 +1,32 @@
+# Everything the packaged extension does not need at runtime.
+# Only dist/, media/, README, CHANGELOG, LICENSE, and package.json ship.
+
+.vscode/**
+.github/**
+.specify/**
+specs/**
+
+# Agent tooling. Must never ship: these are development-time instructions, and
+# agent folders can accumulate credentials or other private artifacts.
+.claude/**
+AGENTS.md
+CLAUDE.md
+
+src/**
+test/**
+node_modules/**
+
+**/*.ts
+**/*.map
+!dist/extension.js
+
+tsconfig.json
+vitest.config.mts
+esbuild.js
+.gitignore
+.editorconfig
+
+**/.DS_Store
+coverage/**
+out/**
+*.vsix

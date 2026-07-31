@@ -1,0 +1,161 @@
+# AI Prompt Constructor
+
+Turn a rough sentence into a fully structured prompt — role-framed, decomposed,
+output-specified — for whichever AI tool you're about to paste it into.
+
+You type:
+
+> explain this codebase to a new team member
+
+You get a prompt with an assigned role, a task, the underlying objective, a
+numbered decomposition that forces coverage, an explicit output format, scope
+constraints, and a set of notes describing knobs you can turn afterward.
+
+## Why this exists
+
+Pasting a request into a second AI and asking it to "improve my prompt" works,
+but it guesses. It has never seen your repository, so it hedges:
+
+> Read the manifest files (package.json, pyproject.toml, Cargo.toml, go.mod, etc.)
+> … run the test suite **if one exists**
+
+This runs inside your editor, so it doesn't have to guess. With workspace
+context enabled, the same request produces:
+
+> The workspace contains C (64 files), Shell (57 files), Java (30 files)…
+> Top-level directories: CESIC, build-tools, devops, docs, example, java, m4,
+> safe_c_stub, src, test. Build files include a top-level Makefile and build.gradle.
+
+Those paths are real because they were read off disk. That's the whole point.
+
+## Install
+
+No marketplace listing yet. Build it yourself:
+
+```bash
+npm install
+npm run build
+```
+
+Then press **F5** in VS Code to launch an Extension Development Host with the
+extension loaded, or `npm run vsix` to produce an installable `.vsix`.
+
+Requires VS Code 1.95 or later and Node 20+ to build.
+
+## Getting a model
+
+**You do not need an API key.** If you have GitHub Copilot, the extension uses
+the models your subscription already provides through VS Code's Language Model
+API. The first compile shows a one-time permission dialog — choose Allow.
+
+If you don't have Copilot, run **Prompt Constructor: Set Anthropic API Key**.
+The key is stored in VS Code's `SecretStorage` and never written to settings,
+workspace state, logs, or any file.
+
+`promptConstructor.provider` controls which is used: `auto` (default, prefers
+Copilot), `copilot`, or `anthropic`.
+
+> On a remote or SSH window, Copilot must be available on the **remote host**,
+> not just locally. Some organizations allow Copilot Chat while blocking
+> Language Model API access for third-party extensions; if that applies to you,
+> the extension will say so rather than failing obscurely.
+
+## Use
+
+| Action | How |
+|---|---|
+| Open the panel | `Ctrl+Alt+P` / `Cmd+Alt+P`, or **Prompt Constructor: Open Prompt Constructor** |
+| Compile selected text | Select it, right-click → **Compile Selection Into a Prompt** |
+| Compile | **Compile** button, or `Ctrl+Enter` in the intent box |
+| Inspect what gets sent | **View**, next to the workspace-context checkbox |
+
+## Targets
+
+Pick where the prompt is going. This changes both what the prompt says and how
+it's structured.
+
+| Preset | Surface | Dialect |
+|---|---|---|
+| Claude Code | agentic CLI | Anthropic |
+| Codex | agentic CLI | OpenAI |
+| Cursor (Agent) | agentic CLI | Anthropic |
+| Copilot Chat | in-editor chat | OpenAI |
+| Claude (web) | browser chat | Anthropic |
+| ChatGPT | browser chat | OpenAI |
+| Gemini | browser chat | Google |
+| Generic API | programmatic | Generic |
+
+Targets are two independent axes rather than a list of product names.
+**Surface** is what the tool can do — an agentic CLI gets told to read
+`src/core/` and run the tests; a browser chat gets told which files you need to
+attach, because it cannot read anything. **Dialect** is idiom — XML-delimited
+context for Claude models, numbered markdown steps for GPT-family.
+
+Supporting a newly released AI tool is a new row in `TARGET_PRESETS`, not new
+logic.
+
+## Privacy
+
+- **No telemetry. No analytics. No crash reporting.** None.
+- The only network requests go to the model backend you configured — Copilot or
+  Anthropic — and nowhere else.
+- Workspace context collects **names and paths only**, never file contents. The
+  one exception is a short excerpt of `AGENTS.md`, `CLAUDE.md`, or
+  `.github/copilot-instructions.md` if present.
+- Press **View** to see the exact text that will be sent, before it is sent.
+- Nothing is persisted. Compiled prompts live only until you copy them.
+
+## Settings
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `promptConstructor.provider` | `auto` | `auto` \| `copilot` \| `anthropic` |
+| `promptConstructor.anthropic.model` | `claude-opus-5` | Model for the Anthropic backend |
+| `promptConstructor.anthropic.effort` | `medium` | Reasoning effort. `medium` because this is interactive; raise it if output feels shallow |
+| `promptConstructor.copilot.family` | *(empty)* | Pin a Copilot model family. Empty auto-selects |
+| `promptConstructor.defaultTarget` | `claude-code` | Preset selected on open |
+| `promptConstructor.timeoutSeconds` | `120` | Give up after this long. `0` disables |
+| `promptConstructor.grounding.enabled` | `true` | Read the workspace so prompts cite real paths |
+| `promptConstructor.grounding.maxFiles` | `400` | Scan bound |
+
+## Troubleshooting
+
+**"Compiling…" never finishes.** Check the notification bell — a pending Copilot
+permission dialog blocks the request. The compile times out after
+`timeoutSeconds` and offers a **Show log**; the `Prompt Constructor` output
+channel timestamps each stage so you can see whether the workspace scan or the
+model call stalled.
+
+**"Copilot is installed, but it offered no language models."** Either you're not
+signed in, or your organization has disabled Language Model API access for
+third-party extensions — which they can do while still allowing Copilot Chat.
+
+**"Output that is not a usable prompt specification."** The model returned
+something that isn't a valid prompt spec. The Anthropic backend constrains
+output to a schema so this is rare; Copilot has no such mechanism, so it can
+happen there. Retry, or switch backends.
+
+## Development
+
+```bash
+npm run check    # type check + tests
+npm run watch    # rebuild on change
+npm test         # tests only
+```
+
+Built with [Spec Kit](https://github.com/github/spec-kit). The specification is
+the source of truth and lives in the repository under
+`specs/001-prompt-compiler/` — `spec.md` (requirements and success criteria),
+`plan.md` (technical design), `research.md` (decisions and rejected
+alternatives), and `quickstart.md` (validation scenarios). These are source-only
+and are not part of the packaged extension.
+
+Project principles are in `.specify/memory/constitution.md`. The load-bearing
+one is **Portable Core**: nothing under `src/core/` may import `vscode`, which
+is enforced by `test/core-purity.test.ts` rather than by review. That's what
+keeps MCP-server and CLI adapters possible without a rewrite — the VS Code
+extension is the first adapter, not the product.
+
+## License
+
+MIT. See `LICENSE`.

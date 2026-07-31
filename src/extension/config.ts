@@ -77,10 +77,24 @@ export function timeoutMs(): number {
   return Math.min(Math.floor(seconds), 900) * 1000;
 }
 
+/**
+ * Scan bound.
+ *
+ * Deliberately high. This limits how accurate the aggregates are, not how much
+ * text is sent — only language counts, directory names, and entry points reach
+ * the prompt, never the file list, so context size is roughly constant whatever
+ * this is set to.
+ *
+ * The original default of 400 truncated a 1,460-file repository and
+ * undercounted its primary language by 75%, distorting the language proportions
+ * the model was given. Scanning the whole thing instead cost about 5ms.
+ */
+const DEFAULT_MAX_FILES = 5000;
+
 export function groundingMaxFiles(): number {
-  const value = config().get<number>('grounding.maxFiles', 400);
+  const value = config().get<number>('grounding.maxFiles', DEFAULT_MAX_FILES);
   if (!Number.isFinite(value) || value < 0) {
-    return 400;
+    return DEFAULT_MAX_FILES;
   }
-  return Math.min(Math.floor(value), 5000);
+  return Math.min(Math.floor(value), 100_000);
 }

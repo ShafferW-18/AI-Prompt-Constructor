@@ -22,9 +22,10 @@ but it guesses. It has never seen your repository, so it hedges:
 This runs inside your editor, so it doesn't have to guess. With workspace
 context enabled, the same request produces:
 
-> The workspace contains C (64 files), Shell (57 files), Java (30 files)…
-> Top-level directories: CESIC, build-tools, devops, docs, example, java, m4,
-> safe_c_stub, src, test. Build files include a top-level Makefile and build.gradle.
+> The workspace contains C (193 files), Shell (81 files), Python (38 files),
+> Java (32 files). Top-level directories: CESIC, build-tools, devops, docs,
+> example, java, m4, safe_c_stub, src, test. Build files include a top-level
+> Makefile and build.gradle.
 
 Those paths are real because they were read off disk. That's the whole point.
 
@@ -156,7 +157,7 @@ logic.
 | `promptConstructor.defaultTarget` | `claude-code` | Preset selected on open |
 | `promptConstructor.timeoutSeconds` | `120` | Give up after this long. `0` disables |
 | `promptConstructor.grounding.enabled` | `true` | Read the workspace so prompts cite real paths |
-| `promptConstructor.grounding.maxFiles` | `400` | Scan bound |
+| `promptConstructor.grounding.maxFiles` | `5000` | Scan bound. Limits accuracy, not prompt size — only aggregates are sent |
 
 ## Troubleshooting
 

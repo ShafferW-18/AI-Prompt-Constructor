@@ -169,10 +169,10 @@
         },
         "promptConstructor.grounding.maxFiles": {
           "type": "number",
-          "default": 400,
+          "default": 5000,
           "minimum": 0,
-          "maximum": 5000,
-          "description": "Maximum number of workspace files to scan when building repository context."
+          "maximum": 100000,
+          "markdownDescription": "Maximum number of workspace files to scan when building repository context.\n\nThis bounds scan **accuracy**, not prompt size — only aggregates (language counts, directories, entry points) are sent, never the file list, so the context stays roughly the same size regardless. Scanning is cheap: measured at ~25ms for 1,500 files. Set to `0` to disable grounding entirely."
         }
       }
     }

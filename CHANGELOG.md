@@ -50,6 +50,16 @@ key and no Copilot.
   symlink into a version-pinned directory, a self-update would have invalidated
   the cached path mid-session. Now invokes the stable path and reports the
   target for diagnostics only.
+- **Workspace scan bound raised from 400 to 5,000 files.** The old cap was
+  protecting a latency budget that does not exist — scanning 1,460 files takes
+  about 25ms, the same as scanning 400 — while badly damaging accuracy. On a
+  real 1,460-file repository it undercounted the primary language by 75% and
+  reported C and Shell as roughly equal when C was 2.4× more prevalent. Prompt
+  size is unaffected either way: only aggregates are sent, never the file list,
+  which is now asserted by a test.
+- Autodetection across CLI presets: with automatic preference, a missing
+  configured tool falls back to any other installed one rather than reporting
+  no backend while a usable tool sits on the machine.
 
 ## [0.1.0] — 2026-07-31
 

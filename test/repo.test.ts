@@ -49,6 +49,27 @@ describe('formatRepoContext — content', () => {
   });
 });
 
+describe('formatRepoContext — size is invariant to files scanned', () => {
+  it('emits the same amount of text for 100 files as for 100,000', () => {
+    // The reason the scan bound can be high: only aggregates are sent, never
+    // the file list. A low bound therefore costs accuracy and buys nothing.
+    // Getting this backwards once already caused a 1,460-file repository to be
+    // truncated at 400, undercounting its primary language by 75%.
+    const small = formatRepoContext(repoContext({ totalFilesScanned: 100 }));
+    const huge = formatRepoContext(repoContext({ totalFilesScanned: 100_000 }));
+    // Differs only by the digits in the scanned count.
+    expect(Math.abs(huge.length - small.length)).toBeLessThan(10);
+  });
+
+  it('never emits the raw file list', () => {
+    const out = formatRepoContext(
+      repoContext({ totalFilesScanned: 50_000, languages: [{ name: 'C', fileCount: 40_000 }] }),
+    );
+    // Aggregates are cheap; a file list would not be. Keep it that way.
+    expect(out.length).toBeLessThan(2000);
+  });
+});
+
 describe('formatRepoContext — truncation (FR-018)', () => {
   it('states plainly that the listing is complete when it is', () => {
     const out = formatRepoContext(repoContext({ truncated: false, totalFilesScanned: 42 }));

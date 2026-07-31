@@ -98,15 +98,15 @@ Single project, repository root. `src/core/` (portable engine), `src/extension/`
 > needs *a* working backend to be demonstrable. The zero-config Copilot path is
 > US2's deliverable.
 
-- [ ] T026 [P] [US1] Create `src/extension/config.ts` reading the `promptConstructor.*` settings with typed accessors and defaults
-- [ ] T027 [P] [US1] Create `src/extension/secrets.ts` wrapping `SecretStorage` for get/set/clear of the Anthropic credential — never settings, never disk, never logs (FR-016)
-- [ ] T028 [US1] Create `src/core/providers/anthropic.ts` implementing `LlmProvider` with `supportsConstrainedDecoding: true`, `cache_control: ephemeral` on the system block, `output_config.format` carrying the schema, `output_config.effort` from settings, `max_tokens: 16000`, and **no** `temperature`/`top_p`/`top_k` (HTTP 400 on the default model). Map `stop_reason: 'refusal'` to `CompileError.kind = 'refused'`
-- [ ] T029 [US1] Create `src/extension/extension.ts` with `activate()` registering all four commands and disposing cleanly
-- [ ] T030 [US1] Create `src/extension/panel.ts` hosting the webview: intent field, target picker populated from core presets, grounding toggle, compile/cancel buttons, output pane, copy button, and a status line displaying the selected target preset alongside the provider and model that served the compile (FR-011)
-- [ ] T031 [P] [US1] Create `media/panel.css` styled with VS Code theme variables so it honours light, dark, and high-contrast themes
-- [ ] T032 [P] [US1] Create `media/panel.js` handling the webview message protocol and rendering state transitions per data-model.md § State transitions
-- [ ] T033 [US1] Wire the panel↔extension message protocol across `src/extension/panel.ts` and `media/panel.js`: compile, cancel, copy, change-target. Enforce the invariant that cancellation displays no partial output and leaves any prior result intact
-- [ ] T034 [US1] Implement the `setApiKey` and `clearApiKey` commands in `src/extension/extension.ts` using `src/extension/secrets.ts`
+- [x] T026 [P] [US1] Create `src/extension/config.ts` reading the `promptConstructor.*` settings with typed accessors and defaults
+- [x] T027 [P] [US1] Create `src/extension/secrets.ts` wrapping `SecretStorage` for get/set/clear of the Anthropic credential — never settings, never disk, never logs (FR-016)
+- [x] T028 [US1] Create `src/core/providers/anthropic.ts` implementing `LlmProvider` with `supportsConstrainedDecoding: true`, `cache_control: ephemeral` on the system block, `output_config.format` carrying the schema, `output_config.effort` from settings, `max_tokens: 16000`, and **no** `temperature`/`top_p`/`top_k` (HTTP 400 on the default model). Map `stop_reason: 'refusal'` to `CompileError.kind = 'refused'`
+- [x] T029 [US1] Create `src/extension/extension.ts` with `activate()` registering all four commands and disposing cleanly
+- [x] T030 [US1] Create `src/extension/panel.ts` hosting the webview: intent field, target picker populated from core presets, grounding toggle, compile/cancel buttons, output pane, copy button, and a status line displaying the selected target preset alongside the provider and model that served the compile (FR-011)
+- [x] T031 [P] [US1] Create `media/panel.css` styled with VS Code theme variables so it honours light, dark, and high-contrast themes
+- [x] T032 [P] [US1] Create `media/panel.js` handling the webview message protocol and rendering state transitions per data-model.md § State transitions
+- [x] T033 [US1] Wire the panel↔extension message protocol across `src/extension/panel.ts` and `media/panel.js`: compile, cancel, copy, change-target. Enforce the invariant that cancellation displays no partial output and leaves any prior result intact
+- [x] T034 [US1] Implement the `setApiKey` and `clearApiKey` commands in `src/extension/extension.ts` using `src/extension/secrets.ts`
 - [ ] T035 [US1] Run `npm run build`, launch the Extension Development Host, and execute Quickstart Scenario 1 including the empty-intent negative check
 
 **Checkpoint**: US1 is a shippable MVP on the Anthropic path.

@@ -1,0 +1,140 @@
+/* Styled entirely with VS Code theme variables so the panel honours light,
+   dark, and high-contrast themes without a theme switch of its own. */
+
+body {
+  padding: 1rem;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+textarea,
+select {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 2px;
+  padding: 0.4rem 0.5rem;
+}
+
+textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+textarea:focus,
+select:focus,
+button:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.inline {
+  white-space: nowrap;
+}
+
+.checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  cursor: pointer;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+
+button:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+button.primary {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+button.primary:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.blurb {
+  margin: 0.5rem 0 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.message {
+  margin-top: 0.9rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 2px;
+  border-left: 3px solid var(--vscode-inputValidation-errorBorder, #be1100);
+  background: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 0, 0.1));
+}
+
+.message.info {
+  border-left-color: var(--vscode-inputValidation-infoBorder, #007acc);
+  background: var(--vscode-inputValidation-infoBackground, rgba(0, 122, 204, 0.1));
+}
+
+.message button {
+  margin-top: 0.5rem;
+}
+
+.output-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1.1rem 0 0.4rem;
+}
+
+.status {
+  flex: 1 1 auto;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+pre {
+  margin: 0;
+  padding: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+  color: var(--vscode-editor-foreground);
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 2px;
+}

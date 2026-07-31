@@ -6,3 +6,13 @@ out/
 coverage/
 .DS_Store
 *.log
+
+# Git worktrees live under .claude/. They are checkouts of this same repo, so
+# committing them would nest the repository inside itself.
+.claude/worktrees/
+
+# Agent-local state. .claude/skills/ IS tracked on purpose — those are the
+# Spec Kit workflow commands and teammates need them — but anything
+# machine-specific or credential-bearing must not be.
+.claude/settings.local.json
+.claude/*.local.json

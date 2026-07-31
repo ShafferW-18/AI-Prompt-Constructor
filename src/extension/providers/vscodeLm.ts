@@ -83,14 +83,18 @@ function toCompileError(e: unknown, signal: AbortSignal | undefined): CompileErr
 }
 
 export class VsCodeLmProvider implements LlmProvider {
+  // The id stays `copilot` because it maps to the user-facing setting value,
+  // which is what people recognise. The label reports the vendor that actually
+  // answered, which may not be Copilot at all.
   readonly id = 'copilot';
-  readonly label = 'Copilot';
+  readonly label: string;
   readonly capabilities: ProviderCapabilities = { supportsConstrainedDecoding: false };
 
   private readonly model: vscode.LanguageModelChat;
 
   private constructor(model: vscode.LanguageModelChat) {
     this.model = model;
+    this.label = `Editor model (${model.vendor})`;
   }
 
   /**
@@ -104,17 +108,32 @@ export class VsCodeLmProvider implements LlmProvider {
    * rather than treating it as an error.
    */
   static async create(family: string): Promise<VsCodeLmProvider | undefined> {
-    const models = await vscode.lm.selectChatModels(
-      family === '' ? { vendor: 'copilot' } : { vendor: 'copilot', family },
-    );
+    // No vendor filter. The selector is optional, so filtering to Copilot was
+    // a self-imposed restriction that excluded every other provider — including
+    // ones that do not exist yet, which is what Principle II forbids elsewhere.
+    const models = await vscode.lm.selectChatModels(family === '' ? undefined : { family });
     const chosen = models[0];
     return chosen ? new VsCodeLmProvider(chosen) : undefined;
   }
 
-  /** Human-readable list of what is on offer, for the no-backend message. */
+  /** What the editor is actually offering, across all vendors. */
+  static async availableModels(): Promise<Array<{ vendor: string; family: string }>> {
+    const models = await vscode.lm.selectChatModels();
+    const seen = new Set<string>();
+    const out: Array<{ vendor: string; family: string }> = [];
+    for (const m of models) {
+      const key = `${m.vendor}/${m.family}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({ vendor: m.vendor, family: m.family });
+      }
+    }
+    return out;
+  }
+
+  /** Family names only, for a terse "available: …" message. */
   static async availableFamilies(): Promise<string[]> {
-    const models = await vscode.lm.selectChatModels({ vendor: 'copilot' });
-    return [...new Set(models.map((m) => m.family))];
+    return (await VsCodeLmProvider.availableModels()).map((m) => m.family);
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {

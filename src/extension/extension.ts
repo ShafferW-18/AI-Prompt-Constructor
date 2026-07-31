@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { showDetectionReport } from './diagnostics.js';
 import { disposeLog } from './log.js';
 import { PromptPanel } from './panel.js';
 import { clearApiKey, hasApiKey, promptForApiKey } from './secrets.js';
@@ -35,6 +36,10 @@ export function activate(context: vscode.ExtensionContext): void {
           'Anthropic API key stored in SecretStorage.',
         );
       }
+    }),
+
+    vscode.commands.registerCommand('promptConstructor.detectClis', async () => {
+      await showDetectionReport(context);
     }),
 
     vscode.commands.registerCommand('promptConstructor.clearApiKey', async () => {

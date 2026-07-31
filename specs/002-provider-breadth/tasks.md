@@ -77,8 +77,8 @@ robustness and control around it.
 
 **Independent test**: Scenario 2 of quickstart — launch with `env -i PATH=/usr/bin:/bin` and still compile.
 
-- [ ] T018 [US2] Create `src/extension/diagnostics.ts` building a `ToolDetectionReport` over every known preset, including the `PATH` the extension actually inherited — the single most useful line in the report, since the whole bug class is the editor's `PATH` differing from the shell's
-- [ ] T019 [US2] Wire the `promptConstructor.detectClis` command in `src/extension/extension.ts` to render the report as a markdown document, bypassing the resolution cache
+- [x] T018 [US2] Create `src/extension/diagnostics.ts` building a `ToolDetectionReport` over every known preset, including the `PATH` the extension actually inherited — the single most useful line in the report, since the whole bug class is the editor's `PATH` differing from the shell's
+- [x] T019 [US2] Wire the `promptConstructor.detectClis` command in `src/extension/extension.ts` to render the report as a markdown document, bypassing the resolution cache
 - [ ] T020 [US2] Execute Scenario 2 of `specs/002-provider-breadth/quickstart.md`, including the deliberately minimal-environment launch
 
 ---
@@ -89,8 +89,8 @@ robustness and control around it.
 
 **Independent test**: with a non-Copilot provider available, compile successfully.
 
-- [ ] T021 [US3] Remove the hardcoded `{ vendor: 'copilot' }` filter in `src/extension/providers/vscodeLm.ts` so all offered models are eligible, keeping `copilot.family` as an optional cross-vendor pin (FR-011, FR-012)
-- [ ] T022 [US3] Update the no-models message in `src/extension/providers/resolve.ts` to list what was actually available across all vendors rather than assuming Copilot (FR-012)
+- [x] T021 [US3] Remove the hardcoded `{ vendor: 'copilot' }` filter in `src/extension/providers/vscodeLm.ts` so all offered models are eligible, keeping `copilot.family` as an optional cross-vendor pin (FR-011, FR-012)
+- [x] T022 [US3] Update the no-models message in `src/extension/providers/resolve.ts` to list what was actually available across all vendors rather than assuming Copilot (FR-012)
 
 ---
 

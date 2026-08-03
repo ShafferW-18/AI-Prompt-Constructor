@@ -307,6 +307,31 @@ describe('FR-027 and SC-010 — the first-run state', () => {
     expect(panelSource).toMatch(/class="empty-lead"/);
   });
 
+  it('wires a live region for every outcome an operator must hear', () => {
+    /**
+     * FR-026, as far as a test can reach it.
+     *
+     * Whether a screen reader actually speaks is not checkable here, and that step
+     * was written off by agreement as the most laborious item in the feature for the
+     * least return. What *is* checkable is that the mechanism exists: each region
+     * that changes to report an outcome carries `aria-live`, so a silent DOM swap
+     * cannot creep in later and leave the requirement quietly unmet.
+     */
+    const live = [...panelSource.matchAll(/<(\w+)[^>]*aria-live="polite"[^>]*>/g)].length;
+    expect(live, 'no aria-live regions found in the panel markup').toBeGreaterThanOrEqual(4);
+
+    for (const id of ['status', 'message', 'stale', 'progressPhase']) {
+      const tag = new RegExp(`id="${id}"[^>]*`);
+      const found = tag.exec(panelSource)?.[0] ?? '';
+      expect(found, `#${id} exists`).not.toBe('');
+      expect(
+        /aria-live="polite"/.test(found),
+        `#${id} changes to report an outcome but is not a live region, so the change ` +
+          'would be silent to assistive technology (FR-026).',
+      ).toBe(true);
+    }
+  });
+
   it('offers an example intent', () => {
     expect(panelSource).toContain('id="example"');
     // SC-010 requires the example to compile unmodified. Its text is the intent,

@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { emptyResponseMessage, summarizeParts } from '../../core/providers/responseParts.js';
+import { noTextMessage, summarizeParts } from '../../core/providers/responseParts.js';
+import type { AttemptReport } from '../../core/providers/responseParts.js';
 import { CompileError } from '../../core/providers/types.js';
 import type {
   CompletionRequest,
@@ -106,22 +107,42 @@ export class VsCodeLmProvider implements LlmProvider {
   // which is what people recognise. The label reports the vendor that actually
   // answered, which may not be Copilot at all.
   readonly id = 'copilot';
-  readonly label: string;
   readonly capabilities: ProviderCapabilities = { supportsConstrainedDecoding: false };
 
-  private readonly model: vscode.LanguageModelChat;
-
-  private constructor(model: vscode.LanguageModelChat) {
-    this.model = model;
-    this.label = `Editor model (${model.vendor})`;
+  /**
+   * The vendor named to the operator.
+   *
+   * Derived rather than fixed at construction, because with a fallback the model
+   * that answers is not always the first one offered. Reporting the first would
+   * name a vendor that did not serve the prompt — and since the status line
+   * shows the family without its vendor, the two together would read as a model
+   * belonging to the wrong provider.
+   */
+  get label(): string {
+    return `Editor model (${(this.answered ?? this.models[0]).vendor})`;
   }
 
   /**
-   * Enumerate available models at runtime and pick one.
+   * Every model the editor offered, in the order it offered them.
+   *
+   * All of them rather than just the first, because the first is not reliably
+   * able to answer — see `complete`.
+   */
+  private readonly models: readonly vscode.LanguageModelChat[];
+
+  /** The model that last answered, once one has. */
+  private answered: vscode.LanguageModelChat | undefined;
+
+  private constructor(models: readonly vscode.LanguageModelChat[]) {
+    this.models = models;
+  }
+
+  /**
+   * Enumerate available models at runtime.
    *
    * Families are never hardcoded: the published family list lags what Copilot
-   * actually ships and varies by the user's plan. `family` pins a choice when
-   * the user has set one, otherwise the first offered model wins.
+   * actually ships and varies by the user's plan. `family` narrows the list when
+   * the user has pinned one.
    *
    * Returns undefined when no model is available, so the caller can fall back
    * rather than treating it as an error.
@@ -131,20 +152,20 @@ export class VsCodeLmProvider implements LlmProvider {
     // a self-imposed restriction that excluded every other provider — including
     // ones that do not exist yet, which is what Principle II forbids elsewhere.
     const models = await vscode.lm.selectChatModels(family === '' ? undefined : { family });
-    const chosen = models[0];
 
-    // Which model answers is otherwise unknowable after the fact: with no family
-    // pinned this is "whichever the editor happened to list first", and that
-    // choice explains most of what can go wrong downstream.
-    if (chosen === undefined) {
+    if (models.length === 0) {
       log(`copilot: no models offered${family === '' ? '' : ` for family "${family}"`}`);
       return undefined;
     }
+
+    // Which model answers is otherwise unknowable after the fact, and the choice
+    // explains most of what can go wrong downstream.
     log(
-      `copilot: selected ${chosen.vendor}/${chosen.family} ` +
-        `(${models.length} offered${family === '' ? ', none pinned' : `, pinned to "${family}"`})`,
+      `copilot: ${models.length} model(s) offered` +
+        `${family === '' ? ', none pinned' : `, pinned to "${family}"`}: ` +
+        models.map((m) => `${m.vendor}/${m.family}`).join(', '),
     );
-    return new VsCodeLmProvider(chosen);
+    return new VsCodeLmProvider(models);
   }
 
   /** What the editor is actually offering, across all vendors. */
@@ -167,6 +188,81 @@ export class VsCodeLmProvider implements LlmProvider {
     return (await VsCodeLmProvider.availableModels()).map((m) => m.family);
   }
 
+  /**
+   * Send to one model and read its whole response.
+   *
+   * Reads the part stream rather than the `text` view. `text` is documented as
+   * that stream with every non-text part filtered out, so a model answering in
+   * reasoning or tool-call parts reads as a silent empty string through it — the
+   * response discarded with nothing left to explain why.
+   */
+  private async stream(
+    model: vscode.LanguageModelChat,
+    messages: vscode.LanguageModelChatMessage[],
+    token: vscode.CancellationToken,
+  ): Promise<{ text: string; kinds: string[] }> {
+    const response = await model.sendRequest(messages, {}, token);
+
+    let text = '';
+    const kinds: string[] = [];
+    const parts: unknown[] = [];
+    for await (const part of response.stream) {
+      kinds.push(partKind(part));
+      parts.push(part);
+      if (part instanceof vscode.LanguageModelTextPart) {
+        text += part.value;
+      }
+    }
+
+    // Keeping text parts off the stream is *equivalent* to reading `text`, so the
+    // change above buys diagnosis rather than recovery — and it would regress if
+    // `instanceof` ever failed on a part that really is text (a different module
+    // realm is the usual cause).
+    //
+    // This fallback runs only where the attempt had already produced nothing: any
+    // part carrying a string `value` is taken as text. It cannot do worse than the
+    // empty string it replaces, and it recovers the realm case outright. Confined
+    // to the failed path because a reasoning part also carries a `value`, and
+    // folding reasoning into a working compile would corrupt it.
+    if (text.trim() === '') {
+      const salvaged = parts
+        .map((p) => (p as { value?: unknown }).value)
+        .filter((v): v is string => typeof v === 'string')
+        .join('');
+      if (salvaged.trim() !== '') {
+        log(
+          `copilot: recovered ${salvaged.length} chars from unrecognised parts ` +
+            `(${summarizeParts(kinds)}) — text parts were not recognised`,
+        );
+        text = salvaged;
+      }
+    }
+
+    return { text, kinds };
+  }
+
+  /**
+   * Compile, trying each offered model until one actually answers.
+   *
+   * **Why a fallback and not just the first model.** This previously sent to
+   * `models[0]` — whichever the editor happened to list first — and treated a
+   * silent non-answer as the end of the road. In the field that first model was
+   * `copilotcli/claude-sonnet-4.5`, a provider registered by a companion
+   * extension, which accepted the request and returned zero parts in zero
+   * seconds. A perfectly good Copilot model was sitting behind it in the list,
+   * unused.
+   *
+   * The fallback is deliberately *generic*: no vendor or family is named or
+   * ranked here. Principle II forbids branching on a tool's identity, and a
+   * blocklist would also be wrong on the merits — it would need updating for
+   * every provider that ships, and the property that matters ("does it answer?")
+   * is observable at request time. Cheap, too: a provider that cannot serve the
+   * request fails immediately rather than after a wait.
+   *
+   * Cancellation and a declined consent dialog stop the loop rather than being
+   * retried against every remaining model — re-prompting for permission N times
+   * would be its own defect.
+   */
   async complete(req: CompletionRequest): Promise<CompletionResult> {
     const { token, dispose } = tokenFrom(req.signal);
     try {
@@ -180,66 +276,51 @@ export class VsCodeLmProvider implements LlmProvider {
         ),
       ];
 
-      const response = await this.model.sendRequest(messages, {}, token);
+      const attempts: AttemptReport[] = [];
+      let firstFailure: CompileError | undefined;
 
-      // The part stream, not the `text` view. `text` is documented as the stream
-      // with every non-text part filtered out, so a model answering in reasoning
-      // or tool-call parts reads as a silent empty string through it — the whole
-      // response discarded, with nothing left to explain why.
-      let text = '';
-      const kinds: string[] = [];
-      const parts: unknown[] = [];
-      for await (const part of response.stream) {
-        kinds.push(partKind(part));
-        parts.push(part);
-        if (part instanceof vscode.LanguageModelTextPart) {
-          text += part.value;
+      for (const model of this.models) {
+        const id = `${model.vendor}/${model.family}`;
+        let outcome: { text: string; kinds: string[] };
+
+        try {
+          outcome = await this.stream(model, messages, token);
+        } catch (e) {
+          const failure = toCompileError(e, req.signal);
+          if (failure.kind === 'cancelled' || failure.kind === 'consent-denied') {
+            throw failure;
+          }
+          firstFailure ??= failure;
+          attempts.push({ model: id, kinds: [], error: failure.message });
+          log(`copilot: ${id} failed — ${failure.message}`);
+          continue;
         }
-      }
 
-      // Reading the stream and keeping text parts is *equivalent* to the `text`
-      // view — so on its own the change above buys diagnosis, not recovery, and it
-      // would regress if `instanceof` ever failed on a part that really is text
-      // (a different module realm is the usual way that happens).
-      //
-      // This fallback runs only where the request was already lost: any part
-      // carrying a string `value` is taken as text. It cannot do worse than the
-      // empty string that was the alternative, and it recovers the realm case
-      // outright. Restricted to the already-failed path because a reasoning part
-      // also carries a `value`, and folding reasoning into the output when the
-      // real answer is present would corrupt a working compile.
-      if (text.trim() === '') {
-        const salvaged = parts
-          .map((p) => (p as { value?: unknown }).value)
-          .filter((v): v is string => typeof v === 'string')
-          .join('');
-        if (salvaged.trim() !== '') {
-          log(
-            `copilot: recovered ${salvaged.length} chars from non-text parts ` +
-              `(${summarizeParts(kinds)}) — text parts were not recognised`,
-          );
-          text = salvaged;
+        if (req.signal?.aborted) {
+          throw new CompileError('cancelled', 'Compilation was cancelled.');
         }
-      }
 
-      if (req.signal?.aborted) {
-        throw new CompileError('cancelled', 'Compilation was cancelled.');
-      }
-      if (text.trim() === '') {
-        // Logged as well as thrown: the message has to stay readable, and the
-        // part sequence is the part a bug report needs.
+        if (outcome.text.trim() !== '') {
+          // Recorded so `label` names the vendor that actually served the prompt.
+          this.answered = model;
+          log(`copilot: ${outcome.text.length} chars from ${id} (${summarizeParts(outcome.kinds)})`);
+          return { text: outcome.text, modelId: id };
+        }
+
+        attempts.push({ model: id, kinds: outcome.kinds });
         log(
-          `copilot: no text in response from ${this.model.vendor}/${this.model.family} ` +
-            `(${kinds.length === 0 ? 'no parts at all' : summarizeParts(kinds)})`,
+          `copilot: no text from ${id} ` +
+            `(${outcome.kinds.length === 0 ? 'no parts at all' : summarizeParts(outcome.kinds)})` +
+            `${this.models.length > 1 ? ' — trying the next model' : ''}`,
         );
-        throw new CompileError('malformed-output', emptyResponseMessage(this.label, kinds));
       }
-      log(
-        `copilot: ${text.length} chars from ${this.model.vendor}/${this.model.family} ` +
-          `(${summarizeParts(kinds)})`,
-      );
 
-      return { text, modelId: `${this.model.vendor}/${this.model.family}` };
+      // Every model threw: the underlying error is more actionable than a report
+      // saying none of them produced text.
+      if (firstFailure !== undefined && attempts.every((a) => a.error !== undefined)) {
+        throw firstFailure;
+      }
+      throw new CompileError('malformed-output', noTextMessage(this.label, attempts));
     } catch (e) {
       throw toCompileError(e, req.signal);
     } finally {

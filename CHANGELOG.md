@@ -5,6 +5,41 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] — 2026-08-03
+
+### Fixed
+
+- **A model provider that never answers no longer blocks the compile.** 0.4.1's
+  logging identified the real cause of the reported empty response: the editor
+  offered `copilotcli/claude-sonnet-4.5` first, and that provider accepted the
+  request and returned **zero parts in zero seconds** — no text, no error, no
+  delay. The backend sent to whichever model the editor happened to list first
+  and treated a silent non-answer as the end of the road, while a working Copilot
+  model sat behind it in the list, unused.
+
+  The backend now tries each offered model until one actually answers. The
+  fallback names no vendor and ranks none: Principle II forbids branching on a
+  tool's identity, and a blocklist would be wrong on the merits too — it would
+  need updating for every provider that ships, whereas "does it answer?" is
+  observable at request time. It is also cheap, because a provider that cannot
+  serve the request fails immediately rather than after a wait.
+
+  Cancellation and a declined consent dialog stop the loop instead of being
+  retried against every remaining model — re-prompting for permission once per
+  model would be its own defect.
+
+- **The reported backend now names the vendor that actually served the prompt**,
+  not the first one offered. The status line shows a model family without its
+  vendor, so after a fallback the two together would have read as a model
+  belonging to the wrong provider.
+
+- **Corrected a diagnosis the previous message asserted and could not observe.**
+  0.4.1 claimed a part-less response had been "filtered or dropped before the
+  model answered it". The field report showed that was wrong — the provider
+  simply did not answer. The message now describes what happened and stops short
+  of explaining why, and no longer suggests retrying a provider that will fail
+  identically every time.
+
 ## [0.4.1] — 2026-08-03
 
 ### Fixed

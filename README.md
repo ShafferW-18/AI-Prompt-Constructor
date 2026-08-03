@@ -104,7 +104,49 @@ silently substituting another — otherwise you could not tell which one answere
 | Open the panel | `Ctrl+Alt+P` / `Cmd+Alt+P`, or **Prompt Constructor: Open Prompt Constructor** |
 | Compile selected text | Select it, right-click → **Compile Selection Into a Prompt** |
 | Compile | **Compile** button, or `Ctrl+Enter` in the intent box |
+| Adjust the result | **Edit specification**, below the prompt |
+| See the raw markdown | **Source**, next to Copy |
 | Inspect what gets sent | **View**, next to the workspace-context checkbox |
+
+While a compile runs, the button reports which phase it is in — finding a model,
+reading the workspace, waiting on the model — alongside elapsed seconds. A CLI
+compile takes ~43s, and the difference between "slow" and "wedged" should not
+require opening a log.
+
+## Editing what came back
+
+The model does not write your prompt as prose. It fills in a structured
+specification — role, task, objective, context, sections, output format,
+constraints, notes — which is then rendered to markdown by a pure function.
+
+That means **the prompt is derived, not authored**, and you can change any part of
+it without asking a model again. Open **Edit specification** and adjust a role,
+add a section, reorder directives, drop a constraint. The prompt re-renders
+instantly. No request, no wait, no quota.
+
+If an edit leaves the specification unusable — an empty role, a section with no
+directives — the offending field is marked and **the last valid prompt stays on
+screen**. You are never shown a half-built prompt.
+
+Recompiling replaces your edits, so it asks first if you have made any.
+
+### Changing target without recompiling
+
+Since rendering is pure, switching target is sometimes free — but only sometimes,
+and the distinction is worth understanding.
+
+- **Same surface, different dialect** — Claude Code → Codex, ChatGPT → Gemini.
+  Re-renders instantly, no model call. Only the *form* changes.
+- **Different surface** — Claude Code → Claude (web). The prompt is marked as no
+  longer matching your selection, and you are offered a recompile.
+
+The second case is not a limitation. The surface determines what the prompt
+*says*: a prompt for an agentic CLI tells the model to read `src/core/` and run
+the tests, while one for a browser chat names the files you must paste. Silently
+re-rendering across that boundary would hand a browser chat instructions it cannot
+follow — so the extension declines to, and says why.
+
+Of the eight shipped targets, six pairs share a surface and twenty-two do not.
 
 ## Targets
 
@@ -140,7 +182,12 @@ logic.
   one exception is a short excerpt of `AGENTS.md`, `CLAUDE.md`, or
   `.github/copilot-instructions.md` if present.
 - Press **View** to see the exact text that will be sent, before it is sent.
-- Nothing is persisted. Compiled prompts live only until you copy them.
+- Nothing is persisted. Compiled prompts and any edits you make to them live in
+  memory until you close the panel.
+- Displaying a prompt makes **no network request of any kind**, and no part of it
+  is ever treated as markup — a model that emits an image tag or a script into a
+  field gets shown the text, not asked to run it. Both are enforced by tests, not
+  convention.
 
 ## Settings
 

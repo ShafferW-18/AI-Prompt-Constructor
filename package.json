@@ -2,7 +2,7 @@
   "name": "ai-prompt-constructor",
   "displayName": "AI Prompt Constructor",
   "description": "Turn rough human intent into a fully structured, role-framed, output-specified prompt for any AI tool.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "publisher": "will-shaffer",
   "engines": {

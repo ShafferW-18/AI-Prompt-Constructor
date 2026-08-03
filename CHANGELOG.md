@@ -5,6 +5,63 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] — 2026-08-03
+
+Makes a compiled prompt editable. Adjusting one field now re-renders instantly
+instead of costing another compile — a measured 43.3s median on the local CLI
+backend. Switching target is free where it can be, and honest where it cannot.
+
+### Added
+
+- **Editable specification.** Every field of a compiled prompt — role, task,
+  objective, context, sections and their directives, output format, constraints,
+  and the operator notes — is editable in the panel, with add, remove, and
+  reorder on every list. The prompt re-renders with **no model call**, because
+  rendering was always a pure function of the specification; the panel simply
+  used to throw the specification away.
+- **Free re-targeting, and honest staleness.** Switching between targets that
+  share a *surface* — Claude Code to Codex, ChatGPT to Gemini — re-renders with
+  no model call. Switching across a surface marks the prompt as no longer
+  matching and offers a recompile, because the surface shapes what the prompt
+  *says*, not just how it is formatted. Re-rendering there would hand a browser
+  chat a prompt telling it to read files from disk.
+- **The prompt reads as a document**, with a Source view for inspecting exactly
+  what will be pasted. Copy yields byte-identical markdown from either view.
+  Operator notes get their own region rather than a rule in the same flow.
+- **Compiles report their phase** — finding a model, reading the workspace,
+  waiting on the model, and so on — alongside elapsed seconds. The last phase
+  survives a failure, so a stall is attributable without opening the log. The
+  workspace scan is now visible as itself rather than hidden inside the wait.
+- **A first-run state** naming what the panel does, with an example that
+  compiles unmodified.
+
+### Changed
+
+- **Panel state moved into the portable core** as a pure reducer. The VS Code
+  adapter had grown to 335 lines with no test file, because it imports `vscode`
+  and therefore cannot run in the test environment. The state logic is now
+  testable — including inbound payloads no real webview would send — and the
+  adapter performs effects and nothing else.
+- **A recompile that would discard hand-made edits asks first**, and only when
+  there is something to lose.
+- **Corrects a claim in the 0.1.0 documentation.** A target change was described
+  as always re-renderable without a model call. That is true of the dialect axis
+  only; of the 28 pairs of shipped targets, 6 share a surface and 22 do not.
+
+### Fixed
+
+- A target change after a compile used to leave the previous prompt on screen
+  captioned with the previous target, with nothing indicating the mismatch.
+- Validation colours no longer fall back to a hardcoded red and blue, so the
+  panel introduces no colour of its own in any theme. Enforced by a test.
+
+### Internal
+
+- Two build gates in the spirit of the existing constitution tests: one fails on
+  any colour literal in the panel's stylesheet, one fails on any
+  markup-inserting API in the webview or any remote origin in its
+  Content-Security-Policy. Tests grew from 199 to 434.
+
 ## [0.2.0] — 2026-07-31
 
 Adds a third backend that uses an AI command-line tool you have already signed

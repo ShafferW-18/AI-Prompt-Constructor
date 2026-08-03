@@ -5,6 +5,36 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] — 2026-08-03
+
+### Fixed
+
+- **"Copilot returned an empty response" was often not true, and never
+  actionable.** The editor's Language Model API offers a response two ways: a
+  stream of parts, and a `text` view documented as that stream with every
+  non-text part filtered out. This backend read `text`, so a model answering in
+  reasoning or tool-call parts produced an empty string from a response that was
+  never empty — and the resulting message named a symptom with no next step.
+
+  The backend now reads the part stream. Where no text arrives, the failure says
+  how many parts came back and of what kinds, distinguishes "nothing arrived at
+  all" from "nothing readable arrived", and advises retrying only in the first
+  case — a model that answers without text will do so again, so retrying it is
+  waiting twice. Unrecognised part kinds are named rather than dropped, since the
+  API's own type ends in `unknown` as a placeholder for kinds that do not exist
+  yet.
+
+  Text is also recovered from parts whose type is not recognised, but **only**
+  where the compile had already failed. That path cannot do worse than the empty
+  string it replaces, and confining it to the failed case keeps a reasoning part
+  from being folded into an otherwise working compile.
+
+- **The Copilot backend logged nothing.** It now records which model was selected
+  — with no pinned family that is whichever the editor listed first, which
+  explains most of what can go wrong downstream — how many were offered, and the
+  part sequence of each response. "Which model answered?" was previously
+  unanswerable after the fact.
+
 ## [0.4.0] — 2026-08-03
 
 Makes the two settings that are actually decisions visible. Twelve settings existed

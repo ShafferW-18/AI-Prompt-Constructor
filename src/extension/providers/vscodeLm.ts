@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { emptyResponseMessage, summarizeParts } from '../../core/providers/responseParts.js';
 import { CompileError } from '../../core/providers/types.js';
 import type {
   CompletionRequest,
@@ -6,6 +7,7 @@ import type {
   LlmProvider,
   ProviderCapabilities,
 } from '../../core/providers/types.js';
+import { log } from '../log.js';
 
 /**
  * Copilot backend, via the VS Code Language Model API.
@@ -45,6 +47,23 @@ function tokenFrom(signal: AbortSignal | undefined): {
     }
   }
   return { token: source.token, dispose: () => source.dispose() };
+}
+
+/**
+ * Name a response part for a diagnostic message.
+ *
+ * `instanceof` for the kinds this API documents, then the runtime constructor
+ * name for anything else. The stream's type ends in `unknown` as an explicit
+ * placeholder for parts that do not exist yet, so an unrecognised part must be
+ * *described* rather than dropped — being told "a ThinkingPart arrived" is what
+ * turns the next report of this into something actionable.
+ */
+function partKind(part: unknown): string {
+  if (part instanceof vscode.LanguageModelTextPart) return 'text';
+  if (part instanceof vscode.LanguageModelToolCallPart) return 'tool-call';
+  if (part instanceof vscode.LanguageModelDataPart) return 'data';
+  const name = (part as { constructor?: { name?: string } })?.constructor?.name;
+  return name !== undefined && name !== 'Object' ? name : typeof part;
 }
 
 function toCompileError(e: unknown, signal: AbortSignal | undefined): CompileError {
@@ -113,7 +132,19 @@ export class VsCodeLmProvider implements LlmProvider {
     // ones that do not exist yet, which is what Principle II forbids elsewhere.
     const models = await vscode.lm.selectChatModels(family === '' ? undefined : { family });
     const chosen = models[0];
-    return chosen ? new VsCodeLmProvider(chosen) : undefined;
+
+    // Which model answers is otherwise unknowable after the fact: with no family
+    // pinned this is "whichever the editor happened to list first", and that
+    // choice explains most of what can go wrong downstream.
+    if (chosen === undefined) {
+      log(`copilot: no models offered${family === '' ? '' : ` for family "${family}"`}`);
+      return undefined;
+    }
+    log(
+      `copilot: selected ${chosen.vendor}/${chosen.family} ` +
+        `(${models.length} offered${family === '' ? ', none pinned' : `, pinned to "${family}"`})`,
+    );
+    return new VsCodeLmProvider(chosen);
   }
 
   /** What the editor is actually offering, across all vendors. */
@@ -151,17 +182,62 @@ export class VsCodeLmProvider implements LlmProvider {
 
       const response = await this.model.sendRequest(messages, {}, token);
 
+      // The part stream, not the `text` view. `text` is documented as the stream
+      // with every non-text part filtered out, so a model answering in reasoning
+      // or tool-call parts reads as a silent empty string through it — the whole
+      // response discarded, with nothing left to explain why.
       let text = '';
-      for await (const chunk of response.text) {
-        text += chunk;
+      const kinds: string[] = [];
+      const parts: unknown[] = [];
+      for await (const part of response.stream) {
+        kinds.push(partKind(part));
+        parts.push(part);
+        if (part instanceof vscode.LanguageModelTextPart) {
+          text += part.value;
+        }
+      }
+
+      // Reading the stream and keeping text parts is *equivalent* to the `text`
+      // view — so on its own the change above buys diagnosis, not recovery, and it
+      // would regress if `instanceof` ever failed on a part that really is text
+      // (a different module realm is the usual way that happens).
+      //
+      // This fallback runs only where the request was already lost: any part
+      // carrying a string `value` is taken as text. It cannot do worse than the
+      // empty string that was the alternative, and it recovers the realm case
+      // outright. Restricted to the already-failed path because a reasoning part
+      // also carries a `value`, and folding reasoning into the output when the
+      // real answer is present would corrupt a working compile.
+      if (text.trim() === '') {
+        const salvaged = parts
+          .map((p) => (p as { value?: unknown }).value)
+          .filter((v): v is string => typeof v === 'string')
+          .join('');
+        if (salvaged.trim() !== '') {
+          log(
+            `copilot: recovered ${salvaged.length} chars from non-text parts ` +
+              `(${summarizeParts(kinds)}) — text parts were not recognised`,
+          );
+          text = salvaged;
+        }
       }
 
       if (req.signal?.aborted) {
         throw new CompileError('cancelled', 'Compilation was cancelled.');
       }
       if (text.trim() === '') {
-        throw new CompileError('malformed-output', 'Copilot returned an empty response.');
+        // Logged as well as thrown: the message has to stay readable, and the
+        // part sequence is the part a bug report needs.
+        log(
+          `copilot: no text in response from ${this.model.vendor}/${this.model.family} ` +
+            `(${kinds.length === 0 ? 'no parts at all' : summarizeParts(kinds)})`,
+        );
+        throw new CompileError('malformed-output', emptyResponseMessage(this.label, kinds));
       }
+      log(
+        `copilot: ${text.length} chars from ${this.model.vendor}/${this.model.family} ` +
+          `(${summarizeParts(kinds)})`,
+      );
 
       return { text, modelId: `${this.model.vendor}/${this.model.family}` };
     } catch (e) {

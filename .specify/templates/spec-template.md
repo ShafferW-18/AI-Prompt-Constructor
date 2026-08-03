@@ -117,6 +117,31 @@
 - **SC-003**: [User satisfaction metric, e.g., "90% of users successfully complete primary task on first attempt"]
 - **SC-004**: [Business metric, e.g., "Reduce support tickets related to [X] by 50%"]
 
+## Constitution Check
+
+<!--
+  REQUIRED ON THE LIGHT PATH, where there is no plan.md to carry it. Omit this
+  section only when the full pipeline applies, because plan-template.md gates it
+  there instead (Constitution v1.2.0, Governance → Compliance review).
+
+  Evaluate every principle. A violation must be resolved or justified in writing
+  here — except Principle I, which admits no justification.
+-->
+
+| # | Principle | Gate | Verdict |
+|---|-----------|------|:---:|
+| I | Portable Core (NON-NEGOTIABLE) | No `src/core/**` file imports `vscode`. | |
+| II | Tool-Agnostic by Construction | No vendor name in engine control flow; presets stay data. | |
+| III | Structured IR | The specification is validated wherever it crosses a boundary. | |
+| IV | Zero-Config First Run | No credential required before first value; none read from another tool. | |
+| V | Local and Private | No telemetry; no egress beyond the configured backend. | |
+| VI | Testable Core | New logic is unit-testable with no network and no editor host. | |
+| VII | Executable Governance | Rules that can be gated are gated; those that cannot say so. | |
+
+**Result**: PASS / FAIL, n of 7.
+
+**Justifications** (any verdict that is not a clean PASS):
+
 ## Assumptions
 
 <!--

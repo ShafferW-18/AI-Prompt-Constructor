@@ -1,5 +1,72 @@
 <!--
 SYNC IMPACT REPORT
+Version change: 1.1.0 → 1.2.0
+
+Rationale: MINOR. A principle is added and a workflow section is materially
+expanded. No principle is removed or redefined incompatibly, so not MAJOR.
+
+Added:
+  - VII. Executable Governance
+      A rule that matters MUST be enforced by something that fails the build,
+      rather than by review discipline, as soon as it can be — and where it
+      cannot be made executable, the specification MUST say so rather than imply
+      coverage. Codifies a pattern the project already had four instances of.
+
+Modified sections:
+  - Development Workflow and Quality Gates
+      WAS: the full Spec-Driven pipeline mandated for all work.
+      NOW: specification depth proportional to how hard a change is to reverse —
+           full pipeline for architecture-altering, hard-to-reverse, or
+           boundary-introducing change; a light path (spec + analyze) otherwise.
+      Why: measured on this project's own history. Specification artifacts grew
+      from 1,385 lines for feature 002 to 2,508 for feature 003 — 1.6 lines of
+      specification per line of source — while the architecture became *more*
+      settled, which is the wrong direction. Two costs were identifiable rather
+      than theoretical: data-model.md largely restated types TypeScript expresses
+      better and cannot drift from, and a contracts/ document entrenched a
+      premature presentation decision that survived unchallenged because it was
+      written down and looked authoritative.
+
+  - Architectural Constraints → Model defaults
+      WAS: "Model identifiers and reasoning-effort levels MUST be
+            user-configurable settings, never hardcoded constants in engine code."
+      NOW: the reasoning-effort clause is removed; the model-identifier rule
+           stands and is widened to every backend that can select a model.
+      Why: **the shipped code violated this constraint before this amendment.**
+      Feature 003 removed promptConstructor.anthropic.effort, because effort is an
+      Anthropic-specific parameter — the editor's models have no equivalent and a
+      local CLI takes none — so requiring it as a setting contradicted Principle
+      II's tool-agnostic intent. It also made the cheapest models unusable:
+      reasoning effort is rejected outright by Haiku 4.5 and Sonnet 4.5, so a
+      request carrying it failed with HTTP 400. The constraint's real intent was
+      "the engine must not hardcode which model runs", which is preserved.
+      Recorded as a violation found and resolved rather than quietly reconciled.
+
+  - Governance → Compliance review
+      WAS: the Constitution Check gate lives in plan-template.md.
+      NOW: the Check is required on both paths — in plan.md on the full path, in
+           spec.md on the light path.
+      Why: the light path omits plan.md, so as written the amendment above would
+      have let a feature bypass the Constitution Check entirely. Found while
+      propagating this amendment, not after.
+
+Templates requiring updates:
+  - .specify/templates/spec-template.md ..... ✅ updated
+      Gains a Constitution Check section, so a light-path feature is still gated.
+  - .specify/templates/plan-template.md ..... ✅ no change required
+      Its Constitution Check stays authoritative on the full path.
+  - .specify/templates/tasks-template.md .... ✅ no change required
+  - .specify/templates/checklist-template.md  ✅ no change required
+  - .claude/skills/speckit-*/SKILL.md ....... ✅ no change required
+      The skills are invoked per path; none mandates the full sequence itself.
+  - README.md ............................... ✅ no change required
+      Describes Principle I and V in user-facing terms; neither changed.
+
+Deferred TODOs: none.
+
+---
+PREVIOUS AMENDMENT (retained as history)
+
 Version change: 1.0.0 → 1.1.0
 
 Rationale: MINOR. Principle IV's guidance is materially widened and a new
@@ -161,6 +228,28 @@ specified structure, and that malformed provider output is rejected.
 untestable. Quality regressions in generated prompts are caught by review;
 structural regressions must be caught automatically.
 
+### VII. Executable Governance
+
+A rule that matters MUST be enforced by something that fails the build rather than
+by review discipline, as soon as it can be. Specification intent SHOULD be turned
+into an executable gate **before** the code it governs is written.
+
+Where a rule cannot be made executable — appearance, assistive technology, anything
+needing a human at a desktop — the specification MUST say so explicitly rather than
+leave it implied that automation covers it.
+
+*Rationale*: Prose decays silently; a failing build does not. This project has four
+such gates — no `vscode` import under `src/core/`, no reading another tool's stored
+credentials, no colour that does not derive from the host theme, no
+markup-inserting API in the webview — and every one of them replaced a rule that
+everybody agreed with and nobody could enforce.
+
+Writing the gate first also *tests the rule*, which is the less obvious benefit.
+Feature 003's colour gate passed when the plan predicted it would fail; that
+mismatch is how a contradiction between two of that feature's own requirements was
+found. A gate written afterwards proves only the final state, and a gate nobody has
+watched fail is a gate nobody knows works.
+
 ## Architectural Constraints
 
 - **Language**: TypeScript for all source, including future MCP and CLI
@@ -169,8 +258,12 @@ structural regressions must be caught automatically.
   (VS Code adapter). Dependencies point one direction only.
 - **Provider contract**: Every model backend implements one narrow interface.
   Adding a backend MUST NOT modify the compiler.
-- **Model defaults**: Model identifiers and reasoning-effort levels MUST be
-  user-configurable settings, never hardcoded constants in engine code.
+- **Model defaults**: Which model a backend uses MUST be a user-configurable
+  setting for every backend capable of selecting one, never a hardcoded constant in
+  engine code. Defaults SHOULD favour the cheapest tier that does the job, since
+  compiling a prompt is structured extraction rather than open-ended reasoning.
+  Vendor-specific generation parameters MUST NOT be surfaced as settings — see the
+  Sync Impact Report for why reasoning effort was removed from this clause.
 - **Prompt caching**: The meta-prompt prefix MUST be byte-stable across
   compilations so provider-side caching can apply. Volatile content (user
   intent, repository context, target profile) MUST follow the stable prefix.
@@ -178,10 +271,53 @@ structural regressions must be caught automatically.
 
 ## Development Workflow and Quality Gates
 
-- Work follows Spec-Driven Development: `/speckit-constitution` →
-  `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks`
-  → `/speckit-analyze` → `/speckit-implement`. Specification artifacts under
-  `specs/` are the source of truth; source code is downstream of them.
+Work follows Spec-Driven Development, and specification artifacts under `specs/`
+are the source of truth; source code is downstream of them. **How much
+specification a change warrants is proportional to how hard that change is to
+reverse.**
+
+### The full pipeline
+
+`/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/speckit-tasks` →
+`/speckit-analyze` → `/speckit-implement`, producing `plan.md`, `research.md`,
+`data-model.md`, `quickstart.md`, and `contracts/` as the plan requires.
+
+REQUIRED when a change:
+
+- alters the architecture, or introduces a boundary between layers;
+- is hard to reverse — anything touching the intermediate representation, a
+  provider contract, or persisted data;
+- amends this constitution.
+
+### The light path
+
+`/speckit-specify` then `/speckit-analyze`, omitting `plan.md`, `research.md`,
+`data-model.md`, and `quickstart.md`. Sufficient for everything else.
+
+Two obligations survive the omission:
+
+- **Decisions MUST still be recorded.** What would have gone in `research.md` goes
+  in the spec's Assumptions section, or as a comment where the decision lives.
+  Omitting the document does not license omitting the reasoning.
+- **A `contracts/` document is written only for a boundary.** Adding a setting, a
+  command, or a control is not a boundary.
+
+*Rationale*: Measured on this project's own history. Specification artifacts grew
+from 1,385 lines for feature 002 to 2,508 for feature 003 — 1.6 lines of
+specification per line of source — while the architecture became *more* settled,
+which is the wrong direction. Two costs were identifiable rather than theoretical:
+`data-model.md` largely restated types that TypeScript expresses better and cannot
+drift from, and a `contracts/` document entrenched a premature presentation decision
+which then survived unchallenged because it was written down and looked
+authoritative.
+
+The decisions that outlive a project are made when nothing exists yet. That is why
+feature 001 was right to specify exhaustively — its two-axis target model and
+provider contract still hold three features later — and why a feature adding a
+control to a settled architecture is not.
+
+### Gates
+
 - `npm run check` (type check plus tests) MUST pass before any commit is
   proposed as complete.
 - Claims of completion MUST be evidence-backed. A change that has not been
@@ -206,11 +342,18 @@ to dependent templates in the same change.
 - MINOR — a principle or section is added, or guidance materially expanded.
 - PATCH — clarification, wording, or typo fixes with no semantic change.
 
-**Compliance review**: The Constitution Check gate in `plan-template.md`
-evaluates every plan against these principles before Phase 0 research and again
-after Phase 1 design. Violations MUST be either resolved or recorded with
-written justification in the plan's Complexity Tracking section. Principle I
-admits no justification: a `vscode` import in `src/core/` fails the gate
-unconditionally.
+**Compliance review**: Every change is evaluated against these principles by a
+Constitution Check, on **both** paths — the light path does not exempt anything from
+the gate, only from the documents around it.
 
-**Version**: 1.1.0 | **Ratified**: 2026-07-31 | **Last Amended**: 2026-07-31
+- **Full pipeline**: the Check in `plan-template.md`, evaluated before Phase 0
+  research and again after Phase 1 design.
+- **Light path**: the Check in `spec-template.md`, evaluated once, before
+  implementation begins.
+
+Violations MUST be either resolved or recorded with written justification — in the
+plan's Complexity Tracking section on the full path, in the spec's Constitution
+Check section on the light path. Principle I admits no justification: a `vscode`
+import in `src/core/` fails the gate unconditionally.
+
+**Version**: 1.2.0 | **Ratified**: 2026-07-31 | **Last Amended**: 2026-08-03

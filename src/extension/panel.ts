@@ -357,6 +357,19 @@ export class PromptPanel {
       <p class="notes-caption">Not part of the prompt above.</p>
       <div id="notes"></div>
     </section>
+
+    <!-- The specification behind the prompt. Editing it re-renders with no model
+         call, which is the whole point of the feature. Collapsed by default: the
+         common flow is compile, read, copy. -->
+    <section class="editor">
+      <div class="editor-header">
+        <button id="editorToggle" class="disclosure" aria-expanded="false" aria-controls="editor">
+          Edit specification
+        </button>
+        <span id="editorHint" class="editor-hint">Changes re-render instantly — no model call.</span>
+      </div>
+      <div id="editor" hidden></div>
+    </section>
   </section>
 
   <script nonce="${n}" src="${media('panel.js')}"></script>

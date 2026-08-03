@@ -250,21 +250,42 @@ function noChange(state: PanelState): PanelTransition {
  */
 export function reduce(state: PanelState, message: InboundMessage): PanelTransition {
   switch (message.type) {
-    case 'ready':
-      return {
-        state,
-        outbound: [
-          {
-            type: 'init',
-            presets: state.presets,
-            selectedTargetId: state.targetId,
-            grounding: state.grounding,
-            intent: state.intent,
-            view: state.view,
-          },
-        ],
-        effects: [],
-      };
+    case 'ready': {
+      const outbound: OutboundMessage[] = [
+        {
+          type: 'init',
+          presets: state.presets,
+          selectedTargetId: state.targetId,
+          grounding: state.grounding,
+          intent: state.intent,
+          view: state.view,
+        },
+      ];
+
+      // FR-007. `retainContextWhenHidden` keeps the webview alive across hiding,
+      // so this is normally redundant — but the editor holds the operator's draft
+      // in webview memory, and if the host ever discards and reloads the webview
+      // that draft is gone while the retained specification is not. Replaying the
+      // result repopulates the editor from the side that actually owns the data.
+      if (state.retained !== undefined) {
+        outbound.push({
+          type: 'result',
+          markdown: state.retained.markdown,
+          display: state.retained.display,
+          spec: state.retained.spec,
+          status: statusFor(state, state.retained),
+        });
+        if (state.stale !== undefined) {
+          outbound.push({
+            type: 'stale',
+            reason: state.stale.reason,
+            detail: state.stale.detail,
+          });
+        }
+      }
+
+      return { state, outbound, effects: [] };
+    }
 
     case 'compile': {
       // FR-008: a 43s compile silently discarding hand-made edits is the worst

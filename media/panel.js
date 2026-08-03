@@ -3,7 +3,9 @@
 // This file holds no logic worth testing, on purpose. Every decision — what is
 // stale, whether an edit is valid, which label a stage gets — is made by the pure
 // reducer in src/core/panelState.ts, because the test environment has no DOM and
-// nothing placed here can be verified by the suite (research D15).
+// nothing placed here can be verified by the suite (research D15). What lives here
+// is form state and DOM construction, which is the one thing a webview is
+// genuinely better placed to own.
 //
 // The rule this file must never break: text reaches the DOM through `textContent`
 // and nothing else. No innerHTML, no insertAdjacentHTML. The prompt is
@@ -33,6 +35,9 @@
     status: document.getElementById('status'),
     viewToggle: document.getElementById('viewToggle'),
     copy: document.getElementById('copy'),
+    editorToggle: document.getElementById('editorToggle'),
+    editor: document.getElementById('editor'),
+    editorHint: document.getElementById('editorHint'),
   };
 
   let presets = [];
@@ -73,7 +78,7 @@
     return list;
   }
 
-  /** Turn display blocks into DOM. The only place elements are constructed. */
+  /** Turn display blocks into DOM. The only place prompt elements are built. */
   function renderBlocks(target, blocks) {
     target.textContent = '';
     (blocks || []).forEach(function (block) {
@@ -118,6 +123,440 @@
 
     el.outputWrap.hidden = false;
     applyView();
+  }
+
+  // ------------------------------------------------------------- spec editor
+
+  /**
+   * The operator's working copy of the specification.
+   *
+   * A whole candidate is posted on every change (research D14) rather than a
+   * delta: the host revalidates the entire object anyway, so a delta protocol
+   * would buy nothing and cost an operation vocabulary. It also means an invalid
+   * intermediate state — a field being retyped — is simply a candidate that fails
+   * validation, leaving the last valid rendering on screen.
+   */
+  let draft = null;
+  let editorOpen = saved.editorOpen === true;
+  let editTimer = null;
+
+  function clone(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function postEdit() {
+    if (editTimer !== null) {
+      clearTimeout(editTimer);
+      editTimer = null;
+    }
+    if (draft !== null) {
+      vscode.postMessage({ type: 'editSpec', spec: draft });
+    }
+  }
+
+  /**
+   * Typing is debounced; structural changes are not (research D12).
+   *
+   * The constraint is message volume, not latency: a round trip is a postMessage
+   * plus pure string building. But a button press that took 200ms to show anything
+   * would feel broken, so add, remove, and reorder apply immediately.
+   */
+  function postEditDebounced() {
+    if (editTimer !== null) clearTimeout(editTimer);
+    editTimer = setTimeout(postEdit, 200);
+  }
+
+  /** Rebuild the editor and push the change. Focus the given field if named. */
+  function structuralChange(focusPath) {
+    buildEditor();
+    postEdit();
+    if (focusPath) {
+      const next = el.editor.querySelector('[data-field="' + focusPath + '"]');
+      if (next) next.focus();
+    }
+  }
+
+  function fieldId(path) {
+    return 'f-' + path.replace(/[^a-zA-Z0-9]+/g, '-');
+  }
+
+  function textControl(value, path, multiline, assign) {
+    const control = document.createElement(multiline ? 'textarea' : 'input');
+    if (multiline) {
+      control.rows = 2;
+    } else {
+      control.type = 'text';
+    }
+    control.value = value;
+    control.id = fieldId(path);
+    control.setAttribute('data-field', path);
+    control.addEventListener('input', function () {
+      assign(control.value);
+      // Rebuilding here would destroy the caret, so the DOM is left alone and
+      // only the host is told.
+      postEditDebounced();
+    });
+    return control;
+  }
+
+  function labelledField(labelText, path, value, multiline, assign) {
+    const wrap = document.createElement('div');
+    wrap.className = 'field';
+
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    label.setAttribute('for', fieldId(path));
+    wrap.appendChild(label);
+    wrap.appendChild(textControl(value, path, multiline, assign));
+    return wrap;
+  }
+
+  function miniButton(text, title, onClick, disabled) {
+    const button = document.createElement('button');
+    button.className = 'mini';
+    button.textContent = text;
+    button.title = title;
+    // The glyphs are decorative; the accessible name carries the meaning.
+    button.setAttribute('aria-label', title);
+    button.disabled = disabled === true;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  /**
+   * Move up, move down, remove.
+   *
+   * Buttons rather than drag-and-drop so reordering has a keyboard path at all
+   * (research D8). Drag would need a keyboard alternative built alongside it,
+   * which in practice means shipping the accessible path second or never.
+   */
+  function rowControls(arr, index, pathFor) {
+    const controls = document.createElement('span');
+    controls.className = 'row-controls';
+
+    controls.appendChild(
+      miniButton(
+        '↑',
+        'Move up',
+        function () {
+          const previous = arr[index - 1];
+          arr[index - 1] = arr[index];
+          arr[index] = previous;
+          structuralChange(pathFor(index - 1));
+        },
+        index === 0,
+      ),
+    );
+    controls.appendChild(
+      miniButton(
+        '↓',
+        'Move down',
+        function () {
+          const next = arr[index + 1];
+          arr[index + 1] = arr[index];
+          arr[index] = next;
+          structuralChange(pathFor(index + 1));
+        },
+        index === arr.length - 1,
+      ),
+    );
+    controls.appendChild(
+      miniButton('✕', 'Remove', function () {
+        arr.splice(index, 1);
+        structuralChange();
+      }),
+    );
+    return controls;
+  }
+
+  function groupHead(labelText, onAdd, addTitle) {
+    const head = document.createElement('div');
+    head.className = 'group-head';
+
+    const name = document.createElement('span');
+    name.className = 'group-label';
+    name.textContent = labelText;
+    head.appendChild(name);
+    head.appendChild(miniButton('+ Add', addTitle, onAdd));
+    return head;
+  }
+
+  /** A reorderable list of plain strings. */
+  function stringList(labelText, path, arr, multiline) {
+    const group = document.createElement('div');
+    group.className = 'group';
+    group.setAttribute('data-field-wrap', path);
+
+    group.appendChild(
+      groupHead(
+        labelText,
+        function () {
+          arr.push('');
+          structuralChange(path + '[' + (arr.length - 1) + ']');
+        },
+        'Add to ' + labelText,
+      ),
+    );
+
+    arr.forEach(function (value, index) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const itemPath = path + '[' + index + ']';
+      row.appendChild(
+        textControl(value, itemPath, multiline, function (v) {
+          arr[index] = v;
+        }),
+      );
+      row.appendChild(
+        rowControls(arr, index, function (i) {
+          return path + '[' + i + ']';
+        }),
+      );
+      group.appendChild(row);
+    });
+
+    if (arr.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'group-empty';
+      empty.textContent = 'None.';
+      group.appendChild(empty);
+    }
+
+    return group;
+  }
+
+  /** Sections, each with a heading and its own reorderable directives. */
+  function sectionsEditor() {
+    const group = document.createElement('div');
+    group.className = 'group';
+    group.setAttribute('data-field-wrap', 'sections');
+
+    group.appendChild(
+      groupHead(
+        'Sections',
+        function () {
+          // Seeded with valid placeholder text rather than empty strings. A
+          // heading must be non-empty, so an empty one would make "Add section"
+          // immediately report an error against a field the operator has not
+          // typed in yet — technically correct and needlessly alarming.
+          draft.sections.push({ heading: 'New section', directives: [''] });
+          structuralChange('sections[' + (draft.sections.length - 1) + '].heading');
+        },
+        'Add a section',
+      ),
+    );
+
+    draft.sections.forEach(function (section, index) {
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      const head = document.createElement('div');
+      head.className = 'card-head';
+      const ordinal = document.createElement('span');
+      ordinal.className = 'ordinal';
+      ordinal.textContent = String(index + 1);
+      head.appendChild(ordinal);
+      head.appendChild(
+        rowControls(draft.sections, index, function (i) {
+          return 'sections[' + i + '].heading';
+        }),
+      );
+      card.appendChild(head);
+
+      card.appendChild(
+        labelledField(
+          'Heading',
+          'sections[' + index + '].heading',
+          section.heading,
+          false,
+          function (v) {
+            section.heading = v;
+          },
+        ),
+      );
+      card.appendChild(
+        stringList(
+          'Directives',
+          'sections[' + index + '].directives',
+          section.directives,
+          true,
+        ),
+      );
+
+      group.appendChild(card);
+    });
+
+    return group;
+  }
+
+  /** Operator notes: label and body pairs. */
+  function notesEditor() {
+    const group = document.createElement('div');
+    group.className = 'group';
+    group.setAttribute('data-field-wrap', 'notes');
+
+    group.appendChild(
+      groupHead(
+        'Notes for you',
+        function () {
+          // Both fields must be non-empty, so both are seeded — see the note on
+          // adding a section.
+          draft.notes.push({ label: 'New note', body: 'What to adjust, and its effect.' });
+          structuralChange('notes[' + (draft.notes.length - 1) + '].label');
+        },
+        'Add a note',
+      ),
+    );
+
+    draft.notes.forEach(function (note, index) {
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      const head = document.createElement('div');
+      head.className = 'card-head';
+      const ordinal = document.createElement('span');
+      ordinal.className = 'ordinal';
+      ordinal.textContent = String(index + 1);
+      head.appendChild(ordinal);
+      head.appendChild(
+        rowControls(draft.notes, index, function (i) {
+          return 'notes[' + i + '].label';
+        }),
+      );
+      card.appendChild(head);
+
+      card.appendChild(
+        labelledField('Label', 'notes[' + index + '].label', note.label, false, function (v) {
+          note.label = v;
+        }),
+      );
+      card.appendChild(
+        labelledField('Body', 'notes[' + index + '].body', note.body, true, function (v) {
+          note.body = v;
+        }),
+      );
+
+      group.appendChild(card);
+    });
+
+    if (draft.notes.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'group-empty';
+      empty.textContent = 'None.';
+      group.appendChild(empty);
+    }
+
+    return group;
+  }
+
+  function buildEditor() {
+    el.editor.textContent = '';
+    if (draft === null) return;
+
+    const error = document.createElement('p');
+    error.className = 'field-error';
+    error.id = 'editorError';
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+    el.editor.appendChild(error);
+
+    el.editor.appendChild(
+      labelledField('Title', 'title', draft.title, false, function (v) {
+        draft.title = v;
+      }),
+    );
+    el.editor.appendChild(
+      labelledField('Role', 'role', draft.role, true, function (v) {
+        draft.role = v;
+      }),
+    );
+    el.editor.appendChild(
+      labelledField('Task', 'task', draft.task, true, function (v) {
+        draft.task = v;
+      }),
+    );
+    el.editor.appendChild(
+      labelledField('Objective', 'objective', draft.objective, true, function (v) {
+        draft.objective = v;
+      }),
+    );
+
+    el.editor.appendChild(stringList('Context', 'context', draft.context, true));
+    el.editor.appendChild(sectionsEditor());
+
+    const format = document.createElement('div');
+    format.className = 'group';
+    const formatHead = document.createElement('div');
+    formatHead.className = 'group-head';
+    const formatLabel = document.createElement('span');
+    formatLabel.className = 'group-label';
+    formatLabel.textContent = 'Output format';
+    formatHead.appendChild(formatLabel);
+    format.appendChild(formatHead);
+    format.appendChild(
+      labelledField(
+        'Medium',
+        'outputFormat.medium',
+        draft.outputFormat.medium,
+        false,
+        function (v) {
+          draft.outputFormat.medium = v;
+        },
+      ),
+    );
+    format.appendChild(
+      stringList('Structure', 'outputFormat.structure', draft.outputFormat.structure, true),
+    );
+    format.appendChild(
+      labelledField('Tone', 'outputFormat.tone', draft.outputFormat.tone, false, function (v) {
+        draft.outputFormat.tone = v;
+      }),
+    );
+    el.editor.appendChild(format);
+
+    el.editor.appendChild(stringList('Constraints', 'constraints', draft.constraints, true));
+    el.editor.appendChild(notesEditor());
+  }
+
+  function applyEditorOpen() {
+    el.editor.hidden = !editorOpen;
+    el.editorToggle.setAttribute('aria-expanded', editorOpen ? 'true' : 'false');
+    el.editorToggle.textContent = editorOpen ? 'Hide specification' : 'Edit specification';
+    el.editorHint.hidden = !editorOpen;
+  }
+
+  /** Mark the field the host named, and say why (FR-006). */
+  function showEditError(message, field) {
+    clearEditError();
+    const error = document.getElementById('editorError');
+    if (error) {
+      error.textContent = message;
+      error.hidden = false;
+    }
+    if (!field) return;
+
+    const control = el.editor.querySelector('[data-field="' + field + '"]');
+    if (control) {
+      control.classList.add('invalid');
+      control.setAttribute('aria-invalid', 'true');
+      return;
+    }
+    // Collection-level failures — an emptied section list, a section left with no
+    // directives — name the collection rather than one input.
+    const wrap = el.editor.querySelector('[data-field-wrap="' + field + '"]');
+    if (wrap) wrap.classList.add('invalid');
+  }
+
+  function clearEditError() {
+    const error = document.getElementById('editorError');
+    if (error) {
+      error.hidden = true;
+      error.textContent = '';
+    }
+    Array.prototype.forEach.call(el.editor.querySelectorAll('.invalid'), function (node) {
+      node.classList.remove('invalid');
+      node.removeAttribute('aria-invalid');
+    });
   }
 
   // ----------------------------------------------------------------- messages
@@ -251,6 +690,7 @@
       targetId: el.target.value,
       grounding: el.grounding.checked,
       view: view,
+      editorOpen: editorOpen,
     });
   }
 
@@ -276,6 +716,12 @@
     applyView();
     persist();
     vscode.postMessage({ type: 'setView', view: view });
+  });
+
+  el.editorToggle.addEventListener('click', function () {
+    editorOpen = !editorOpen;
+    applyEditorOpen();
+    persist();
   });
 
   el.viewContext.addEventListener('click', function () {
@@ -333,6 +779,7 @@
         view = saved.view === 'source' ? 'source' : msg.view || 'rendered';
         updateBlurb();
         applyView();
+        applyEditorOpen();
         el.intent.focus();
 
         // Tell the host what was restored, so its state matches what is on screen.
@@ -366,12 +813,20 @@
       case 'result':
         setBusy(false);
         showResult(msg);
+        // A fresh compile, or a replay after the webview reloaded. Either way the
+        // host's specification is authoritative and the draft is replaced.
+        draft = clone(msg.spec);
+        buildEditor();
+        applyEditorOpen();
         break;
 
       case 'rerendered':
         // A free re-render or a valid edit. Busy state is untouched, deliberately:
-        // this must never look like a request went out, because none did.
+        // this must never look like a request went out, because none did. The draft
+        // is *not* replaced — it is already the source of this change, and echoing
+        // it back would fight the operator's caret.
         showResult(msg);
+        clearEditError();
         break;
 
       case 'stale':
@@ -389,7 +844,14 @@
         break;
 
       case 'editRejected':
-        showMessage(msg.message, 'error', false, false);
+        // Inline, against the offending field — not in the compile-error banner,
+        // which is for failures that came from a backend.
+        if (!editorOpen) {
+          editorOpen = true;
+          applyEditorOpen();
+          persist();
+        }
+        showEditError(msg.message, msg.field);
         break;
 
       case 'cancelled':

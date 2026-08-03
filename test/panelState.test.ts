@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   createPanelState,
   hasEdits,
@@ -240,6 +242,59 @@ describe('FR-008 — edits are not discarded silently', () => {
 
   it('reports no edits before anything is compiled', () => {
     expect(hasEdits(initial())).toBe(false);
+  });
+});
+
+describe('FR-007 — edits survive the panel being hidden', () => {
+  it('holds the edited specification in host state, not in the webview', () => {
+    // This is what makes FR-007 true. `retainContextWhenHidden` keeps the webview
+    // DOM alive, but the guarantee cannot rest on that alone: the operator's draft
+    // lives in webview memory and the host is the side that owns the data.
+    const edited = run(compiled(), {
+      type: 'editSpec',
+      spec: validSpec({ role: 'Survived hiding.' }),
+    }).state;
+
+    expect(edited.retained?.spec.role).toBe('Survived hiding.');
+    expect(edited.retained?.markdown).toContain('Survived hiding.');
+  });
+
+  it('replays the edited prompt on ready, so a reloaded webview repopulates', () => {
+    const edited = run(compiled(), {
+      type: 'editSpec',
+      spec: validSpec({ role: 'Survived a reload.' }),
+    }).state;
+
+    const { outbound } = run(edited, { type: 'ready' });
+    const result = outbound.find((m) => m.type === 'result');
+
+    expect(types(outbound)).toEqual(['init', 'result']);
+    // The *edited* spec, not the compiled one — otherwise a reload would silently
+    // revert the operator's work.
+    expect(result?.type === 'result' && result.spec.role).toBe('Survived a reload.');
+    expect(result?.type === 'result' && result.markdown).toContain('Survived a reload.');
+  });
+
+  it('sends only init when nothing has been compiled', () => {
+    expect(types(run(initial(), { type: 'ready' }).outbound)).toEqual(['init']);
+  });
+
+  it('replays staleness too, so a reload does not hide a mismatch', () => {
+    const stale = run(compiled(), { type: 'retarget', targetId: 'claude-ai' }).state;
+    const { outbound } = run(stale, { type: 'ready' });
+
+    expect(types(outbound)).toEqual(['init', 'result', 'stale']);
+  });
+
+  it('does not lose the dirty flag across a ready replay', () => {
+    const edited = run(compiled(), {
+      type: 'editSpec',
+      spec: validSpec({ role: 'Edited.' }),
+    }).state;
+    const afterReady = run(edited, { type: 'ready' }).state;
+
+    expect(hasEdits(afterReady)).toBe(true);
+    expect(kinds(run(afterReady, { type: 'compile' }).effects)).toEqual(['confirm-replace']);
   });
 });
 
@@ -503,6 +558,103 @@ describe('pass-through effects and initialisation', () => {
     const start = effects.find((e) => e.kind === 'start-compile');
     expect(start?.kind === 'start-compile' && start.grounding).toBe(false);
     expect(start?.kind === 'start-compile' && start.intent).toBe('a new request');
+  });
+});
+
+describe('FR-006 — every reportable field is one the editor can mark', () => {
+  /**
+   * The link this covers is easy to break and invisible when broken.
+   *
+   * `parsePromptSpec` reports a path; the editor marks the input whose
+   * `data-field` matches. If validation gains a path the editor never renders, the
+   * operator gets an error naming a field they cannot see and no highlight — which
+   * looks like the panel simply ignoring them.
+   *
+   * So: provoke every distinct failure shape, normalise the indices, and check the
+   * editor has a template for each.
+   */
+  const editorSource = readFileSync(join(process.cwd(), 'media', 'panel.js'), 'utf8');
+
+  /** Every way an operator edit can be rejected, with the path it should report. */
+  const breakages: Array<[string, unknown]> = [
+    ['title', validSpec({ title: '' })],
+    ['role', validSpec({ role: '' })],
+    ['task', validSpec({ task: '' })],
+    ['objective', validSpec({ objective: '' })],
+    ['context[i]', validSpec({ context: [42 as unknown as string] })],
+    ['constraints[i]', validSpec({ constraints: [42 as unknown as string] })],
+    ['sections', validSpec({ sections: [] })],
+    ['sections[i].heading', validSpec({ sections: [{ heading: '', directives: ['a'] }] })],
+    ['sections[i].directives', validSpec({ sections: [{ heading: 'H', directives: [] }] })],
+    [
+      'sections[i].directives[i]',
+      validSpec({ sections: [{ heading: 'H', directives: [7 as unknown as string] }] }),
+    ],
+    ['outputFormat.medium', validSpec({ outputFormat: { medium: '', structure: [], tone: '' } })],
+    [
+      'outputFormat.structure[i]',
+      validSpec({
+        outputFormat: { medium: 'M', structure: [1 as unknown as string], tone: '' },
+      }),
+    ],
+    ['notes[i].label', validSpec({ notes: [{ label: '', body: 'b' }] })],
+    ['notes[i].body', validSpec({ notes: [{ label: 'l', body: '' }] })],
+  ];
+
+  /** The substring the editor must contain to be able to mark that shape. */
+  const template: Record<string, string> = {
+    title: "'title'",
+    role: "'role'",
+    task: "'task'",
+    objective: "'objective'",
+    'context[i]': "'context'",
+    'constraints[i]': "'constraints'",
+    sections: "'sections'",
+    'sections[i].heading': "].heading'",
+    'sections[i].directives': "].directives'",
+    'sections[i].directives[i]': "].directives'",
+    'outputFormat.medium': "'outputFormat.medium'",
+    'outputFormat.structure[i]': "'outputFormat.structure'",
+    'notes[i].label': "].label'",
+    'notes[i].body': "].body'",
+  };
+
+  it.each(breakages)('%s is the reported path', (expected, spec) => {
+    const { outbound } = run(compiled(), { type: 'editSpec', spec });
+    const rejected = outbound.find((m) => m.type === 'editRejected');
+
+    expect(rejected, 'the edit should have been rejected').toBeDefined();
+    const field = rejected?.type === 'editRejected' ? rejected.field : undefined;
+    // Indices normalised: the shape is what matters, not which entry broke.
+    expect(field?.replace(/\[\d+\]/g, '[i]')).toBe(expected);
+  });
+
+  it.each(breakages)('%s has a matching data-field in the editor', (expected) => {
+    expect(
+      editorSource.includes(template[expected] ?? ' '),
+      `media/panel.js has no data-field template for ${expected}, so a rejection ` +
+        'naming it would highlight nothing and the operator would see an error ' +
+        'against a field they cannot find (FR-006).',
+    ).toBe(true);
+  });
+
+  it('the editor renders a control for every field of the specification', () => {
+    // Nine parts, per FR-002. Missing one means it can be neither seen nor edited.
+    for (const field of [
+      "'title'",
+      "'role'",
+      "'task'",
+      "'objective'",
+      "'context'",
+      "'sections'",
+      "'outputFormat.medium'",
+      "'outputFormat.structure'",
+      "'outputFormat.tone'",
+      "'constraints'",
+      "'notes'",
+    ]) {
+      expect(editorSource.includes(field), `${field} is not editable`).toBe(true);
+    }
   });
 });
 

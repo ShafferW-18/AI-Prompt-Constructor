@@ -257,6 +257,148 @@ pre {
   font-size: 0.9em;
 }
 
+/* ---------------------------------------------------------- spec editor ----
+   Editing the specification re-renders with no model call, which is the point of
+   the feature. Collapsed by default because the common flow is compile, read,
+   copy — the disclosure keeps the panel calm until editing is wanted. */
+
+.editor {
+  margin-top: 1.1rem;
+}
+
+.editor-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+button.disclosure {
+  padding: 0.2rem 0;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+  text-decoration: underline;
+}
+
+button.disclosure:hover {
+  background: none;
+  color: var(--vscode-textLink-activeForeground);
+}
+
+.editor-hint {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+#editor {
+  margin-top: 0.7rem;
+}
+
+.field {
+  margin: 0.6rem 0;
+}
+
+.field > label {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.field input[type='text'],
+.field textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* A collection: context entries, directives, constraints, notes. */
+.group {
+  margin: 0.9rem 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--vscode-panel-border, currentColor);
+  border-radius: 2px;
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.group-label {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+
+.group-empty {
+  margin: 0.2rem 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+/* One entry: its control, then its reorder and remove buttons. Wraps rather than
+   overflowing, so the row survives a 320px panel (FR-023). */
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  margin: 0.35rem 0;
+  flex-wrap: wrap;
+}
+
+.row > input[type='text'],
+.row > textarea {
+  flex: 1 1 12rem;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.row-controls {
+  display: inline-flex;
+  gap: 0.2rem;
+  flex: 0 0 auto;
+}
+
+button.mini {
+  padding: 0.1rem 0.4rem;
+  font-size: 0.9em;
+  line-height: 1.4;
+}
+
+/* A section or a note: a compound entry with its own nested collection. */
+.card {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.6rem;
+  border-left: 2px solid var(--vscode-panel-border, currentColor);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.ordinal {
+  flex: 1 1 auto;
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* FR-006: the offending field is named and marked, and the last valid rendering
+   stays on screen while the operator fixes it. */
+.field-error {
+  margin: 0.3rem 0;
+  color: var(--vscode-errorForeground, currentColor);
+  font-size: 0.9em;
+}
+
+.invalid {
+  outline: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, currentColor));
+  outline-offset: -1px;
+}
+
 /* A suggested shell command. Shown so the user can run it themselves — the
    extension never executes a sign-in flow on their behalf. */
 .remedy {

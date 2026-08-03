@@ -157,7 +157,8 @@ target is restored across a panel close and reopen.
 2. **Given** a target was chosen, **When** the panel is closed and reopened, **Then**
    that target is still selected.
 3. **Given** a fresh install with no remembered state, **When** the panel opens,
-   **Then** a sensible target is selected without configuration.
+   **Then** the built-in fallback target is selected without configuration — the same
+   one the removed setting defaulted to, so no behaviour changes for a new user.
 
 ---
 
@@ -191,7 +192,10 @@ target is restored across a panel close and reopen.
 - **FR-001**: The panel MUST show which backend would compile, before any compile
   runs.
 - **FR-002**: The panel MUST show which model that backend would use, whenever the
-  backend selects one.
+  backend selects one. The value is read from whichever setting governs the *active*
+  backend, since each backend has its own; where the setting is unset and the tool
+  chooses for itself, that MUST be shown as deferring to the tool rather than as
+  blank.
 - **FR-003**: The backend shown MUST be the **resolved** one. An automatic
   preference MUST NOT be displayed as "auto".
 - **FR-004**: When no backend can answer, the panel MUST say so and name what was
@@ -288,8 +292,9 @@ form, and why FR-009 requires the scope to be named rather than assumed.
 - **SC-005**: Exactly one mechanism determines the starting target.
 - **SC-006**: The extension contributes eleven settings, down from twelve, with no
   capability lost.
-- **SC-007**: Displaying the resolved backend adds no perceptible delay to opening
-  the panel, and never blocks it.
+- **SC-007**: Displaying the resolved backend adds no more than 100ms to opening the
+  panel on a warm resolution cache, and never blocks it opening at all — a slow or
+  failed resolution arrives late rather than delaying the panel.
 - **SC-008**: No settings form is added: the count of extension-authored input
   controls for configuration remains zero.
 

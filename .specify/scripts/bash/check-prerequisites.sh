@@ -124,10 +124,10 @@ if [[ ! -d "$FEATURE_DIR" ]]; then
     exit 1
 fi
 
+# See setup-tasks.sh: absent plan.md means the light path, not a mistake
+# (Constitution v1.2.0). spec.md and, when required, tasks.md still gate.
 if [[ ! -f "$IMPL_PLAN" ]]; then
-    echo "ERROR: plan.md not found in $FEATURE_DIR" >&2
-    echo "Run /speckit-plan first to create the implementation plan." >&2
-    exit 1
+    echo "NOTE: no plan.md — light path." >&2
 fi
 
 # Check for tasks.md if required

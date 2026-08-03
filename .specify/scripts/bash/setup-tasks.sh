@@ -28,10 +28,11 @@ eval "$_paths_output"
 unset _paths_output
 
 # Validate required files
+# plan.md is required on the full pipeline and absent by design on the light path
+# (Constitution v1.2.0, Development Workflow). A missing plan is therefore a mode,
+# not an error — spec.md below remains mandatory on both paths.
 if [[ ! -f "$IMPL_PLAN" ]]; then
-    echo "ERROR: plan.md not found in $FEATURE_DIR" >&2
-    echo "Run /speckit-plan first to create the implementation plan." >&2
-    exit 1
+    echo "NOTE: no plan.md — proceeding on the light path (spec.md only)." >&2
 fi
 
 if [[ ! -f "$FEATURE_SPEC" ]]; then

@@ -5,6 +5,11 @@ Version change: 1.1.0 → 1.2.0
 Rationale: MINOR. A principle is added and a workflow section is materially
 expanded. No principle is removed or redefined incompatibly, so not MAJOR.
 
+Corrected before commit: the light path initially read "specify then analyze",
+which would have omitted tasks.md — but /speckit-analyze requires it to check
+requirement coverage, and implementation needs a task list to work from. Only the
+four design documents are omitted.
+
 Added:
   - VII. Executable Governance
       A rule that matters MUST be enforced by something that fails the build,
@@ -17,7 +22,8 @@ Modified sections:
       WAS: the full Spec-Driven pipeline mandated for all work.
       NOW: specification depth proportional to how hard a change is to reverse —
            full pipeline for architecture-altering, hard-to-reverse, or
-           boundary-introducing change; a light path (spec + analyze) otherwise.
+           boundary-introducing change; otherwise a light path that keeps
+           specify/tasks/analyze/implement and omits the four design documents.
       Why: measured on this project's own history. Specification artifacts grew
       from 1,385 lines for feature 002 to 2,508 for feature 003 — 1.6 lines of
       specification per line of source — while the architecture became *more*
@@ -291,8 +297,14 @@ REQUIRED when a change:
 
 ### The light path
 
-`/speckit-specify` then `/speckit-analyze`, omitting `plan.md`, `research.md`,
-`data-model.md`, and `quickstart.md`. Sufficient for everything else.
+`/speckit-specify` → `/speckit-tasks` → `/speckit-analyze` → `/speckit-implement`,
+omitting the four **design** documents: `plan.md`, `research.md`, `data-model.md`,
+and `quickstart.md`. Sufficient for everything else.
+
+`tasks.md` is **not** omitted. Its ordering is where the load-bearing sequencing
+decisions live — gates before the code they guard, a test before the refactor it
+covers — and `/speckit-analyze` requires it in order to check requirement coverage
+at all. Keep it short: a light-path task list is a dozen items, not fifty.
 
 Two obligations survive the omission:
 

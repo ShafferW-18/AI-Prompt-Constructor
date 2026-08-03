@@ -156,8 +156,8 @@ reducer returns effects as data precisely so this holds (research D15).
 - [ ] T046 Execute Scenario 7 of [quickstart.md](./quickstart.md), **including deliberately breaking each gate** to confirm it bites: add a hex colour, add an `innerHTML`, add a remote CSP origin, and check each fails `npm run check` before reverting. A gate nobody has seen fail is a gate nobody knows works
 - [ ] T047 Verify SC-001 by measurement rather than assumption: edit each field type and confirm from the output channel that no model request occurs and the update is well under 1s. Amend the criterion in `spec.md` if reality disagrees rather than quietly missing it
 - [ ] T048 Confirm nothing is persisted (Principle V): compile, edit, close the panel, reopen, and confirm an empty panel. Reuse across sessions is feature 004
-- [ ] T049 [P] Update `README.md` for editing and re-rendering, free versus stale target switching with the surface explanation, the rendered/source views, and stage progress. Correct the existing claim that a target change re-renders freely — it is true only within a surface
-- [ ] T050 [P] Add the 0.3.0 entry to `CHANGELOG.md` and bump `version` in `package.json`
+- [x] T049 [P] Update `README.md` for editing and re-rendering, free versus stale target switching with the surface explanation, the rendered/source views, and stage progress. Correct the existing claim that a target change re-renders freely — it is true only within a surface
+- [x] T050 [P] Add the 0.3.0 entry to `CHANGELOG.md` and bump `version` in `package.json`
 - [ ] T051 Update `HANDOFF.md`: mark 003 complete, record what 004 inherits (a retained specification that now only needs persisting), and carry forward any GUI task left unexecuted
 - [ ] T052 Final `npm run check`, `npm run vsix`, and confirm the packaged artifact still contains no source, spec, or agent-folder files
 

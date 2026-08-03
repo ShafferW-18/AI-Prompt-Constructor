@@ -2,6 +2,9 @@ import * as vscode from 'vscode';
 import { compilePrompt } from '../core/compile.js';
 import { CompileError } from '../core/providers/types.js';
 import { formatRepoContext } from '../core/repo.js';
+import { createPanelState, reduce } from '../core/panelState.js';
+import type { InboundMessage, PanelEffect, PanelState } from '../core/panelState.js';
+import type { PanelStage } from '../core/stageLabel.js';
 import { TARGET_PRESETS, resolvePreset } from '../core/target.js';
 import { defaultTargetId, groundingEnabled, timeoutMs } from './config.js';
 import { log, showLog } from './log.js';
@@ -9,25 +12,20 @@ import { collectRepoContext } from './repoContext.js';
 import { promptForApiKey } from './secrets.js';
 import { resolveProvider } from './providers/resolve.js';
 
-/** Messages the webview sends to the extension. */
-type InboundMessage =
-  | { type: 'ready' }
-  | { type: 'compile'; intent: string; targetId: string; grounding: boolean }
-  | { type: 'cancel' }
-  | { type: 'copy'; text: string }
-  | { type: 'viewContext' }
-  | { type: 'showLog' }
-  | { type: 'addKey' };
-
-function nonce(): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  let out = '';
-  for (let i = 0; i < 32; i++) {
-    out += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return out;
-}
-
+/**
+ * The VS Code adapter for the prompt panel.
+ *
+ * Deliberately thin. Every state decision lives in `src/core/panelState.ts` as a
+ * pure reducer, because this file imports `vscode` and therefore cannot be unit
+ * tested — which is why it had no test file for two features (research D15). What
+ * remains here is work that genuinely needs the editor: owning the webview,
+ * running the asynchronous compile, and performing the effects the reducer asks
+ * for.
+ *
+ * The rule to preserve: **no branching on prompt state in this file.** If a
+ * decision needs the retained specification, staleness, or whether an edit is
+ * valid, it belongs in the reducer where a test can reach it.
+ */
 export class PromptPanel {
   private static current: PromptPanel | undefined;
 
@@ -36,7 +34,7 @@ export class PromptPanel {
   private readonly disposables: vscode.Disposable[] = [];
   /** Non-undefined only while a compilation is in flight. */
   private inFlight: AbortController | undefined;
-  private pendingIntent: string | undefined;
+  private state: PanelState;
 
   static show(context: vscode.ExtensionContext, intent?: string): void {
     const column = vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.One;
@@ -70,69 +68,102 @@ export class PromptPanel {
   ) {
     this.panel = panel;
     this.context = context;
-    this.pendingIntent = intent;
+
+    this.state = createPanelState({
+      presets: TARGET_PRESETS.map((p) => ({ id: p.id, label: p.label, blurb: p.blurb })),
+      defaultTargetId: defaultTargetId(),
+      grounding: groundingEnabled(),
+      intent: intent ?? '',
+    });
 
     this.panel.webview.html = this.html();
 
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
     this.panel.webview.onDidReceiveMessage(
-      (message: InboundMessage) => void this.onMessage(message),
+      (message: InboundMessage) => this.dispatch(message),
       null,
       this.disposables,
     );
   }
 
+  /** Used by the "Compile Selection" command: fill the box and compile it. */
   private setIntent(intent: string): void {
+    this.dispatch({ type: 'intentChanged', intent });
     void this.panel.webview.postMessage({ type: 'setIntent', intent });
+    this.dispatch({ type: 'compile' });
   }
 
-  private async onMessage(message: InboundMessage): Promise<void> {
-    switch (message.type) {
-      case 'ready':
-        void this.panel.webview.postMessage({
-          type: 'init',
-          presets: TARGET_PRESETS.map((p) => ({ id: p.id, label: p.label, blurb: p.blurb })),
-          selectedTargetId: resolvePreset(defaultTargetId()).id,
-          grounding: groundingEnabled(),
-          intent: this.pendingIntent ?? '',
-        });
-        this.pendingIntent = undefined;
+  /**
+   * Feed one message through the reducer, post what it produced, perform what it
+   * asked for.
+   *
+   * Outbound messages go first so the webview reflects the new state before a
+   * modal effect can take focus.
+   */
+  private dispatch(message: InboundMessage): void {
+    const transition = reduce(this.state, message);
+    this.state = transition.state;
+
+    for (const outbound of transition.outbound) {
+      void this.panel.webview.postMessage(outbound);
+    }
+    for (const effect of transition.effects) {
+      void this.perform(effect);
+    }
+  }
+
+  private async perform(effect: PanelEffect): Promise<void> {
+    switch (effect.kind) {
+      case 'start-compile':
+        await this.compile(effect.intent, effect.targetId, effect.grounding);
         return;
 
-      case 'compile':
-        await this.compile(message);
-        return;
-
-      case 'cancel':
-        // FR-006. The in-flight promise rejects with kind 'cancelled', and the
-        // webview keeps whatever result was already on screen.
+      case 'abort-compile':
+        // The in-flight promise rejects with kind 'cancelled', and the webview
+        // keeps whatever result was already on screen.
         this.inFlight?.abort();
         this.inFlight = undefined;
         return;
 
       case 'copy':
-        await vscode.env.clipboard.writeText(message.text);
+        await vscode.env.clipboard.writeText(effect.text);
         void vscode.window.showInformationMessage('Prompt copied to clipboard.');
         return;
 
-      case 'viewContext':
-        await this.showCollectedContext();
-        return;
-
-      case 'showLog':
+      case 'show-log':
         showLog();
         return;
 
-      case 'addKey':
+      case 'prompt-for-key':
         if (await promptForApiKey(this.context)) {
           void vscode.window.showInformationMessage('API key stored. Try compiling again.');
         }
         return;
+
+      case 'show-collected-context':
+        await this.showCollectedContext();
+        return;
+
+      case 'confirm-replace': {
+        // FR-008. A modal rather than an in-panel confirmation: unmissable,
+        // already accessible, and needing no new webview state machine. The answer
+        // returns through the reducer so the decision itself stays testable.
+        const choice = await vscode.window.showWarningMessage(
+          'Recompiling replaces the edits you have made to this prompt.',
+          {
+            modal: true,
+            detail: 'Your edited specification will be discarded and rebuilt from the model.',
+          },
+          'Recompile',
+        );
+        this.dispatch({ type: 'replaceAnswer', proceed: choice === 'Recompile' });
+        return;
+      }
     }
   }
 
   /**
-   * FR-019: show exactly what would be sent, before sending it.
+   * FR-019 of feature 001: show exactly what would be sent, before sending it.
    *
    * Opening it as a document rather than a modal means it is readable,
    * scrollable, and copyable — which is what makes Principle V ("Local and
@@ -169,35 +200,39 @@ export class PromptPanel {
     await vscode.window.showTextDocument(doc, { preview: true, preserveFocus: false });
   }
 
-  private async compile(message: {
-    intent: string;
-    targetId: string;
-    grounding: boolean;
-  }): Promise<void> {
+  /**
+   * Report a phase.
+   *
+   * Goes through the reducer so the label comes from the single map in
+   * `stageLabel.ts` and the webview never holds one of its own (FR-021).
+   */
+  private stage(stage: PanelStage): void {
+    this.dispatch({ type: 'stage', stage });
+    log(`stage: ${stage}`);
+  }
+
+  private async compile(intent: string, targetId: string, grounding: boolean): Promise<void> {
     this.inFlight?.abort();
     const controller = new AbortController();
     this.inFlight = controller;
 
-    const preset = resolvePreset(message.targetId);
+    const preset = resolvePreset(targetId);
     const budget = timeoutMs();
-    void this.panel.webview.postMessage({
-      type: 'compiling',
-      timeoutSeconds: Math.round(budget / 1000),
-    });
-
     const started = Date.now();
-    log(`--- compile start | target=${preset.id} grounding=${message.grounding}`);
+    log(`--- compile start | target=${preset.id} grounding=${grounding}`);
 
     try {
-      log('resolving provider…');
+      this.stage('resolving-backend');
       const provider = await resolveProvider(this.context);
-      log(`provider=${provider.id} constrainedDecoding=${provider.capabilities.supportsConstrainedDecoding}`);
+      log(
+        `provider=${provider.id} constrainedDecoding=${provider.capabilities.supportsConstrainedDecoding}`,
+      );
 
       // The checkbox gates collection entirely: unticked means the workspace is
       // never read, not merely that the result is discarded.
       let repo;
-      if (message.grounding) {
-        log('scanning workspace…');
+      if (grounding) {
+        this.stage('scanning-workspace');
         repo = await collectRepoContext();
         log(
           repo
@@ -212,12 +247,12 @@ export class PromptPanel {
 
       const output = await compilePrompt(
         {
-          intent: message.intent,
+          intent,
           target: preset.target,
           repo,
           signal: controller.signal,
           timeoutMs: budget,
-          onStage: (s) => log(`stage: ${s}`),
+          onStage: (s) => this.stage(s),
         },
         provider,
       );
@@ -227,42 +262,38 @@ export class PromptPanel {
         return;
       }
 
-      const grounded = repo
-        ? ` · grounded (${repo.totalFilesScanned} files${repo.truncated ? ', truncated' : ''})`
-        : '';
-
-      void this.panel.webview.postMessage({
-        type: 'result',
-        markdown: output.markdown,
-        // FR-011: the target is shown alongside the output, not just in the picker.
-        status: `${preset.label} · ${provider.label} · ${output.modelId}${grounded}`,
+      this.dispatch({
+        type: 'compileSucceeded',
+        outcome: {
+          spec: output.spec,
+          intent,
+          // The target the result is attributed to is the one it was compiled
+          // against, never whatever the dropdown says now — the operator may have
+          // moved it during a 43-second wait.
+          targetId: preset.id,
+          providerLabel: provider.label,
+          modelId: output.modelId,
+          groundedNote: repo
+            ? ` · grounded (${repo.totalFilesScanned} files${repo.truncated ? ', truncated' : ''})`
+            : '',
+        },
       });
     } catch (e) {
       if (controller.signal.aborted) {
-        // A cancelled run must leave any previous result untouched and show
-        // no partial output.
-        void this.panel.webview.postMessage({ type: 'cancelled' });
+        // A cancelled run must leave any previous result untouched and show no
+        // partial output.
+        this.dispatch({ type: 'compileCancelled' });
         return;
       }
       const err = CompileError.is(e)
         ? e
         : new CompileError('unknown', e instanceof Error ? e.message : String(e));
       log(`compile failed after ${Date.now() - started}ms | kind=${err.kind} | ${err.message}`);
-      void this.panel.webview.postMessage({
-        type: 'error',
+      this.dispatch({
+        type: 'compileFailed',
         kind: err.kind,
         message: err.message,
-        // Only these causes have a one-click remedy.
-        offerKey: err.kind === 'no-backend' || err.kind === 'unauthorized',
-        // A timeout or an unclassified failure is the case where the staged log
-        // is the only way to tell what actually stalled.
-        offerLog:
-          err.kind === 'timeout' ||
-          err.kind === 'unknown' ||
-          err.kind === 'network' ||
-          err.kind === 'backend-failed',
-        // A shell command the user runs themselves — displayed, never executed.
-        remedy: err.remedy ?? null,
+        ...(err.remedy ? { remedy: err.remedy } : {}),
       });
     } finally {
       if (this.inFlight === controller) {
@@ -310,13 +341,22 @@ export class PromptPanel {
 
   <p id="blurb" class="blurb"></p>
   <div id="message" class="message" hidden></div>
+  <div id="stale" class="message stale" hidden></div>
 
   <section id="output-wrap" hidden>
     <div class="output-header">
-      <span id="status" class="status"></span>
+      <span id="status" class="status" role="status" aria-live="polite"></span>
+      <button id="viewToggle" aria-pressed="false">Source</button>
       <button id="copy">Copy</button>
     </div>
-    <pre id="output"></pre>
+    <!-- Two projections of one artifact. Copy always yields the source (FR-016). -->
+    <div id="rendered" class="rendered"></div>
+    <pre id="output" hidden></pre>
+    <section id="notes-wrap" class="notes" hidden>
+      <h2 class="notes-heading">Notes for you</h2>
+      <p class="notes-caption">Not part of the prompt above.</p>
+      <div id="notes"></div>
+    </section>
   </section>
 
   <script nonce="${n}" src="${media('panel.js')}"></script>
@@ -332,4 +372,13 @@ export class PromptPanel {
       this.disposables.pop()?.dispose();
     }
   }
+}
+
+function nonce(): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let out = '';
+  for (let i = 0; i < 32; i++) {
+    out += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return out;
 }

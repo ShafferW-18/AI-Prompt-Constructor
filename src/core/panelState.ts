@@ -1,0 +1,555 @@
+/**
+ * The panel's state transitions, as a pure function.
+ *
+ * ## Why this is in the core
+ *
+ * `src/extension/panel.ts` imports `vscode`, which does not exist in the test
+ * environment, so **nothing placed there can be unit tested** — which is why the
+ * existing adapter has no test file. Feature 003 adds substantially more state
+ * than the panel holds today: a retained specification, the specification as
+ * compiled, the target compiled against versus rendered for, and enough history
+ * that a bad edit leaves the last good rendering on screen. Left in the adapter,
+ * all of it would be permanently unverifiable, against Principle VI.
+ *
+ * So the state lives here and the adapter shrinks to performing effects.
+ *
+ * ## Effects are returned, never performed
+ *
+ * A reducer that called `vscode.window.showWarningMessage` would import `vscode`
+ * into `src/core/` and fail Principle I unconditionally. Returning
+ * `{ kind: 'confirm-replace' }` keeps the decision testable and leaves the dialog
+ * to the adapter, which is the only thing that should know a dialog exists.
+ *
+ * A consequence worth naming: confirming a destructive replace is two transitions
+ * rather than an `await`. The reducer emits the effect, the adapter asks, and the
+ * answer arrives back as an inbound message. More ceremony, and the reason FR-008
+ * can be tested at all.
+ *
+ * ## The webview is a trust boundary
+ *
+ * Inbound messages are untrusted input. `editSpec` carries `unknown` and is
+ * revalidated by `parsePromptSpec` on every message with no fast path, because
+ * Principle III requires validation wherever a specification crosses a boundary
+ * and this is now one of those boundaries.
+ */
+
+import { parseDisplayDocument } from './display.js';
+import type { DisplayDocument } from './display.js';
+import { renderPromptParts } from './render.js';
+import { EDIT_SUBJECT, parsePromptSpec } from './schema.js';
+import type { PromptSpec } from './schema.js';
+import { explainStaleness, freshness } from './staleness.js';
+import type { StaleReason } from './staleness.js';
+import { stageLabel } from './stageLabel.js';
+import type { PanelStage } from './stageLabel.js';
+import { resolvePreset } from './target.js';
+import type { Target } from './target.js';
+import { CompileError } from './providers/types.js';
+import type { CompileErrorKind, CompileRemedy } from './providers/types.js';
+
+/** Which projection of the prompt the operator is looking at. */
+export type OutputView = 'rendered' | 'source';
+
+/**
+ * A compiled prompt and everything needed to reason about it afterwards.
+ *
+ * `compiledTarget` and `renderedTarget` are separate, and the distinction is
+ * load-bearing. A free re-render advances `renderedTarget` and leaves
+ * `compiledTarget` alone, because staleness must keep being judged against the
+ * target whose *guidance shaped the content*, not the dialect the text happens to
+ * be formatted in. Collapsing them would make a same-surface re-render look like a
+ * fresh compile, and a later surface change would then be measured from the wrong
+ * baseline.
+ */
+export interface RetainedPrompt {
+  /** Current specification: as compiled, or as edited since. */
+  spec: PromptSpec;
+  /** As the model produced it. Kept only to answer "has this been edited?". */
+  compiledSpec: PromptSpec;
+  compiledIntent: string;
+  compiledTarget: Target;
+  renderedTarget: Target;
+  /** Exact renderer output. What Copy places on the clipboard (FR-016). */
+  markdown: string;
+  display: DisplayDocument;
+  providerLabel: string;
+  modelId: string;
+  /** Trailing status detail, e.g. grounding summary. */
+  groundedNote: string;
+}
+
+export interface PanelState {
+  /** Supplied by the host, which is the only layer that knows the preset list. */
+  presets: PresetSummary[];
+  intent: string;
+  targetId: string;
+  grounding: boolean;
+  view: OutputView;
+  busy: boolean;
+  stage: PanelStage | undefined;
+  retained: RetainedPrompt | undefined;
+  stale: { reason: StaleReason; detail: string } | undefined;
+}
+
+export interface CompileOutcome {
+  spec: PromptSpec;
+  intent: string;
+  targetId: string;
+  providerLabel: string;
+  modelId: string;
+  groundedNote: string;
+}
+
+export type InboundMessage =
+  | { type: 'ready' }
+  | { type: 'compile' }
+  | { type: 'cancel' }
+  | { type: 'copy' }
+  /**
+   * Copy something that is not the prompt — the sign-in command a `remedy`
+   * suggests. Separate from `copy` because `copy` deliberately ignores any text
+   * the webview sends and uses the retained markdown, which is what makes FR-016
+   * hold; routing a remedy through it would put the prompt on the clipboard.
+   */
+  | { type: 'copyText'; text: string }
+  | { type: 'viewContext' }
+  | { type: 'showLog' }
+  | { type: 'addKey' }
+  | { type: 'intentChanged'; intent: string }
+  | { type: 'groundingChanged'; grounding: boolean }
+  | { type: 'retarget'; targetId: string }
+  | { type: 'setView'; view: OutputView }
+  | { type: 'editSpec'; spec: unknown }
+  /** The operator's answer to a `confirm-replace` effect. */
+  | { type: 'replaceAnswer'; proceed: boolean }
+  /** Adapter events. The compile itself is async and lives in the adapter. */
+  | { type: 'stage'; stage: PanelStage }
+  | { type: 'compileSucceeded'; outcome: CompileOutcome }
+  | { type: 'compileFailed'; kind: CompileErrorKind; message: string; remedy?: CompileRemedy }
+  | { type: 'compileCancelled' };
+
+export interface PresetSummary {
+  id: string;
+  label: string;
+  blurb: string;
+}
+
+export type OutboundMessage =
+  | {
+      type: 'init';
+      presets: PresetSummary[];
+      selectedTargetId: string;
+      grounding: boolean;
+      intent: string;
+      view: OutputView;
+    }
+  | { type: 'compiling' }
+  | { type: 'stage'; stage: PanelStage; label: string }
+  | {
+      type: 'result';
+      markdown: string;
+      display: DisplayDocument;
+      spec: PromptSpec;
+      status: string;
+    }
+  | {
+      type: 'rerendered';
+      markdown: string;
+      display: DisplayDocument;
+      status: string;
+      targetId: string;
+    }
+  | { type: 'stale'; reason: StaleReason; detail: string }
+  | { type: 'staleCleared' }
+  | { type: 'editRejected'; message: string; field: string | undefined }
+  | { type: 'view'; view: OutputView }
+  | { type: 'cancelled' }
+  | {
+      type: 'error';
+      kind: CompileErrorKind;
+      message: string;
+      offerKey: boolean;
+      offerLog: boolean;
+      remedy: CompileRemedy | null;
+    };
+
+export type PanelEffect =
+  | { kind: 'start-compile'; intent: string; targetId: string; grounding: boolean }
+  | { kind: 'abort-compile' }
+  | { kind: 'copy'; text: string }
+  | { kind: 'show-log' }
+  | { kind: 'prompt-for-key' }
+  | { kind: 'show-collected-context' }
+  /** Ask before a recompile discards hand-made edits (FR-008). */
+  | { kind: 'confirm-replace' };
+
+export interface PanelTransition {
+  state: PanelState;
+  outbound: OutboundMessage[];
+  effects: PanelEffect[];
+}
+
+export interface PanelInit {
+  presets: PresetSummary[];
+  defaultTargetId: string;
+  grounding: boolean;
+  intent: string;
+}
+
+export function createPanelState(init: PanelInit): PanelState {
+  return {
+    presets: init.presets,
+    intent: init.intent,
+    targetId: resolvePreset(init.defaultTargetId).id,
+    grounding: init.grounding,
+    view: 'rendered',
+    busy: false,
+    stage: undefined,
+    retained: undefined,
+    stale: undefined,
+  };
+}
+
+/**
+ * Whether the retained specification differs from what the model produced.
+ *
+ * Derived rather than stored, so an edit that is typed and then undone correctly
+ * stops counting — and does not trigger FR-008's warning over nothing. Structural
+ * comparison via JSON is adequate because a `PromptSpec` is plain data with a
+ * fixed key order produced by `parsePromptSpec`.
+ */
+export function hasEdits(state: PanelState): boolean {
+  const r = state.retained;
+  if (r === undefined) return false;
+  return JSON.stringify(r.spec) !== JSON.stringify(r.compiledSpec);
+}
+
+function render(spec: PromptSpec, target: Target): { markdown: string; display: DisplayDocument } {
+  const parts = renderPromptParts(spec, target);
+  return {
+    markdown: parts.notes === undefined ? parts.body : `${parts.body}\n\n${parts.notes}`,
+    display: parseDisplayDocument(parts),
+  };
+}
+
+function statusFor(state: PanelState, retained: RetainedPrompt): string {
+  const preset = resolvePreset(state.targetId);
+  const base = `${preset.label} · ${retained.providerLabel} · ${retained.modelId}`;
+  return `${base}${retained.groundedNote}`;
+}
+
+function noChange(state: PanelState): PanelTransition {
+  return { state, outbound: [], effects: [] };
+}
+
+/**
+ * Apply one inbound message.
+ *
+ * Pure: no I/O, no clock, no randomness. Everything the editor must do comes back
+ * as an effect.
+ */
+export function reduce(state: PanelState, message: InboundMessage): PanelTransition {
+  switch (message.type) {
+    case 'ready':
+      return {
+        state,
+        outbound: [
+          {
+            type: 'init',
+            presets: state.presets,
+            selectedTargetId: state.targetId,
+            grounding: state.grounding,
+            intent: state.intent,
+            view: state.view,
+          },
+        ],
+        effects: [],
+      };
+
+    case 'compile': {
+      // FR-008: a 43s compile silently discarding hand-made edits is the worst
+      // outcome available here, so ask first — but only when there is something
+      // to lose. Warning on every compile would train the operator to dismiss it.
+      if (hasEdits(state)) {
+        return { state, outbound: [], effects: [{ kind: 'confirm-replace' }] };
+      }
+      return startCompile(state);
+    }
+
+    case 'replaceAnswer':
+      return message.proceed ? startCompile(state) : noChange(state);
+
+    case 'cancel':
+      return {
+        state: { ...state, busy: false, stage: undefined },
+        outbound: [],
+        effects: [{ kind: 'abort-compile' }],
+      };
+
+    case 'copy': {
+      // FR-016: always the exact renderer output, in either view. A no-op with
+      // nothing compiled, rather than an empty write that destroys the operator's
+      // existing clipboard contents.
+      const text = state.retained?.markdown;
+      return text === undefined || text === ''
+        ? noChange(state)
+        : { state, outbound: [], effects: [{ kind: 'copy', text }] };
+    }
+
+    case 'copyText':
+      return message.text === ''
+        ? noChange(state)
+        : { state, outbound: [], effects: [{ kind: 'copy', text: message.text }] };
+
+    case 'viewContext':
+      return { state, outbound: [], effects: [{ kind: 'show-collected-context' }] };
+
+    case 'showLog':
+      return { state, outbound: [], effects: [{ kind: 'show-log' }] };
+
+    case 'addKey':
+      return { state, outbound: [], effects: [{ kind: 'prompt-for-key' }] };
+
+    case 'groundingChanged':
+      return noChange({ ...state, grounding: message.grounding });
+
+    case 'setView':
+      return {
+        state: { ...state, view: message.view },
+        outbound: [{ type: 'view', view: message.view }],
+        effects: [],
+      };
+
+    case 'intentChanged':
+      return withFreshness({ ...state, intent: message.intent });
+
+    case 'retarget':
+      return withFreshness({ ...state, targetId: resolvePreset(message.targetId).id });
+
+    case 'editSpec':
+      return applyEdit(state, message.spec);
+
+    case 'stage':
+      return {
+        state: { ...state, stage: message.stage },
+        outbound: [{ type: 'stage', stage: message.stage, label: stageLabel(message.stage) }],
+        effects: [],
+      };
+
+    case 'compileSucceeded':
+      return retain(state, message.outcome);
+
+    case 'compileFailed':
+      return {
+        // The last stage reached is deliberately kept, so a stall stays
+        // attributable without opening the log (FR-020).
+        state: { ...state, busy: false },
+        outbound: [
+          {
+            type: 'error',
+            kind: message.kind,
+            message: message.message,
+            offerKey: message.kind === 'no-backend' || message.kind === 'unauthorized',
+            offerLog:
+              message.kind === 'timeout' ||
+              message.kind === 'unknown' ||
+              message.kind === 'network' ||
+              message.kind === 'backend-failed',
+            remedy: message.remedy ?? null,
+          },
+        ],
+        effects: [],
+      };
+
+    case 'compileCancelled':
+      // Leaves any previous result on screen and shows no partial output.
+      return { state: { ...state, busy: false }, outbound: [{ type: 'cancelled' }], effects: [] };
+  }
+}
+
+function startCompile(state: PanelState): PanelTransition {
+  return {
+    state: { ...state, busy: true, stage: undefined },
+    outbound: [{ type: 'compiling' }],
+    effects: [
+      {
+        kind: 'start-compile',
+        intent: state.intent,
+        targetId: state.targetId,
+        grounding: state.grounding,
+      },
+    ],
+  };
+}
+
+/**
+ * Store a fresh compile and clear any staleness.
+ *
+ * The compiled target is recorded from the outcome rather than from current state,
+ * because the operator may have changed the dropdown while the compile was in
+ * flight. Attributing the result to a target that did not produce it is the exact
+ * mislabelling US2 exists to remove.
+ */
+function retain(state: PanelState, outcome: CompileOutcome): PanelTransition {
+  const target = resolvePreset(outcome.targetId).target;
+  const { markdown, display } = render(outcome.spec, target);
+
+  const retained: RetainedPrompt = {
+    spec: outcome.spec,
+    compiledSpec: outcome.spec,
+    compiledIntent: outcome.intent,
+    compiledTarget: target,
+    renderedTarget: target,
+    markdown,
+    display,
+    providerLabel: outcome.providerLabel,
+    modelId: outcome.modelId,
+    groundedNote: outcome.groundedNote,
+  };
+
+  const next: PanelState = {
+    ...state,
+    busy: false,
+    stage: undefined,
+    retained,
+    stale: undefined,
+  };
+
+  return {
+    state: next,
+    outbound: [
+      {
+        type: 'result',
+        markdown,
+        display,
+        spec: outcome.spec,
+        status: statusFor({ ...next, targetId: outcome.targetId }, retained),
+      },
+      { type: 'staleCleared' },
+    ],
+    effects: [],
+  };
+}
+
+/**
+ * Recompute freshness after the intent or target changed.
+ *
+ * The three outcomes are the whole point of `staleness.ts`: re-render when it is
+ * free and correct, mark stale when re-rendering would mislead, and do nothing
+ * when nothing changed.
+ */
+function withFreshness(state: PanelState): PanelTransition {
+  const retained = state.retained;
+  if (retained === undefined) {
+    return noChange(state);
+  }
+
+  const current = { intent: state.intent, target: resolvePreset(state.targetId).target };
+  const verdict = freshness(
+    { intent: retained.compiledIntent, target: retained.compiledTarget },
+    current,
+  );
+
+  if (verdict.kind === 'stale') {
+    const detail = explainStaleness(verdict.reason, retained.compiledTarget, current.target);
+    return {
+      state: { ...state, stale: { reason: verdict.reason, detail } },
+      outbound: [{ type: 'stale', reason: verdict.reason, detail }],
+      effects: [],
+    };
+  }
+
+  if (verdict.kind === 'current') {
+    // Same surface and dialect. The rendering is already right; only the label
+    // may have moved, since two presets can share one target.
+    const next: PanelState = { ...state, stale: undefined };
+    return {
+      state: next,
+      outbound: [
+        {
+          type: 'rerendered',
+          markdown: retained.markdown,
+          display: retained.display,
+          status: statusFor(next, retained),
+          targetId: next.targetId,
+        },
+        { type: 'staleCleared' },
+      ],
+      effects: [],
+    };
+  }
+
+  // Free re-render: same surface, different dialect. No model request.
+  const { markdown, display } = render(retained.spec, current.target);
+  const next: PanelState = {
+    ...state,
+    stale: undefined,
+    retained: { ...retained, markdown, display, renderedTarget: current.target },
+  };
+
+  return {
+    state: next,
+    outbound: [
+      {
+        type: 'rerendered',
+        markdown,
+        display,
+        status: statusFor(next, next.retained!),
+        targetId: next.targetId,
+      },
+      { type: 'staleCleared' },
+    ],
+    effects: [],
+  };
+}
+
+/**
+ * Validate and apply an edited specification (FR-004 to FR-006).
+ *
+ * On failure the retained specification and the displayed prompt are left
+ * untouched, so the operator keeps the last valid rendering while they fix the
+ * field. A structurally incomplete prompt on screen would be worse than a stale
+ * one.
+ */
+function applyEdit(state: PanelState, candidate: unknown): PanelTransition {
+  const retained = state.retained;
+  if (retained === undefined) {
+    // Nothing compiled: there is no specification to edit.
+    return noChange(state);
+  }
+
+  let spec: PromptSpec;
+  try {
+    spec = parsePromptSpec(candidate, { subject: EDIT_SUBJECT });
+  } catch (e) {
+    const error = CompileError.is(e)
+      ? e
+      : new CompileError('malformed-output', e instanceof Error ? e.message : String(e));
+    return {
+      state,
+      outbound: [{ type: 'editRejected', message: error.message, field: error.field }],
+      effects: [],
+    };
+  }
+
+  const target = retained.renderedTarget;
+  const { markdown, display } = render(spec, target);
+  const next: PanelState = {
+    ...state,
+    retained: { ...retained, spec, markdown, display },
+  };
+
+  return {
+    state: next,
+    outbound: [
+      {
+        type: 'rerendered',
+        markdown,
+        display,
+        status: statusFor(next, next.retained!),
+        targetId: next.targetId,
+      },
+    ],
+    effects: [],
+  };
+}

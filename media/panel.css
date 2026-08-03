@@ -163,6 +163,100 @@ pre {
   border-radius: 2px;
 }
 
+/* A stale prompt is not a failure — it is a prompt that no longer matches the
+   selection — so it must not look like an error. Bordered on the left like the
+   other callouts for consistency, but keyed to a neutral/attention token. */
+.message.stale {
+  border-left-color: var(--vscode-editorWarning-foreground, var(--vscode-focusBorder, currentColor));
+  background: var(--vscode-inputValidation-warningBackground, transparent);
+}
+
+/* The rendered projection of the prompt. Type comes from the editor so this reads
+   as a document rather than as a web page (FR-022, FR-023). */
+.rendered {
+  padding: 0.8rem;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  border-radius: 2px;
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background, transparent));
+  overflow-wrap: anywhere;
+}
+
+.rendered h1,
+.rendered h2,
+.rendered h3,
+.notes h1,
+.notes h2,
+.notes h3 {
+  margin: 1.1em 0 0.4em;
+  line-height: 1.25;
+}
+
+.rendered h1 { font-size: 1.3em; }
+.rendered h2 { font-size: 1.15em; }
+.rendered h3 { font-size: 1em; }
+
+.rendered > :first-child,
+.notes > div > :first-child {
+  margin-top: 0;
+}
+
+.rendered p,
+.notes p {
+  margin: 0.5em 0;
+  line-height: 1.5;
+}
+
+.rendered ul,
+.rendered ol,
+.notes ul,
+.notes ol {
+  margin: 0.5em 0;
+  /* Enough to hold a two-digit marker without the text hanging off the edge at
+     320px, and no more. */
+  padding-left: 1.6em;
+}
+
+.rendered li,
+.notes li {
+  margin: 0.25em 0;
+  line-height: 1.5;
+}
+
+.rendered code,
+.notes code {
+  font-family: var(--vscode-editor-font-family);
+  padding: 0.1rem 0.3rem;
+  border-radius: 2px;
+  background: var(--vscode-textPreformat-background, transparent);
+  color: var(--vscode-textPreformat-foreground, currentColor);
+}
+
+.rendered hr {
+  border: none;
+  border-top: 1px solid var(--vscode-panel-border, currentColor);
+  margin: 1em 0;
+}
+
+/* FR-018: operator notes must be unmistakably separated from the prompt body.
+   A distinct region with its own caption, not merely a rule in the same flow. */
+.notes {
+  margin-top: 1.1rem;
+  padding: 0.8rem;
+  border: 1px dashed var(--vscode-panel-border, currentColor);
+  border-radius: 2px;
+}
+
+.notes-heading {
+  margin: 0;
+  font-size: 1em;
+}
+
+.notes-caption {
+  margin: 0.15rem 0 0.6rem;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
 /* A suggested shell command. Shown so the user can run it themselves — the
    extension never executes a sign-in flow on their behalf. */
 .remedy {

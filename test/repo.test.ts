@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRepoContext } from '../src/core/repo.js';
+import { EXCLUDED_PATHS, formatRepoContext, scanExcludeGlob } from '../src/core/repo.js';
 import { repoContext } from './helpers/fixtures.js';
 
 describe('formatRepoContext — absence (FR-020)', () => {
@@ -88,5 +88,75 @@ describe('formatRepoContext — truncation (FR-018)', () => {
     // kind of confident wrong answer grounding is meant to prevent.
     const out = formatRepoContext(repoContext({ truncated: true }));
     expect(out).toContain('does not mean a file does not exist');
+  });
+});
+
+/**
+ * The scan's exclusion glob.
+ *
+ * This is a regression suite for a bug that ran unnoticed for two features: the
+ * exclusion list was joined with commas and handed to the editor's file search as a
+ * single glob. A glob expresses alternatives as `{a,b}`, so a bare comma-joined string
+ * is one literal pattern containing commas — it matches nothing, and every exclusion
+ * silently did nothing.
+ *
+ * The damage was not cosmetic. Scans walked `node_modules`, exhausted the file budget
+ * on dependencies, and reported the toolchain's languages as the project's: 2,043
+ * JavaScript files and 1,072 TypeScript against the 2 and 52 actually present. The
+ * model was handed the inverted answer as fact, by the feature whose entire purpose is
+ * to stop it guessing.
+ *
+ * It survived because it lived in the adapter, which imports `vscode` and cannot be
+ * unit tested. The list is pure data, so it belongs here — that move is most of the
+ * fix, and these assertions are the rest.
+ */
+describe('scanExcludeGlob — the braces are load-bearing', () => {
+  it('wraps several alternatives in braces', () => {
+    expect(scanExcludeGlob(['**/a/**', '**/b/**'])).toBe('{**/a/**,**/b/**}');
+  });
+
+  it('never produces a bare comma-joined list', () => {
+    // The exact shape of the original bug: valid-looking, and matches no path.
+    const glob = scanExcludeGlob();
+
+    expect(glob).toContain(',');
+    expect(glob.startsWith('{'), `not brace-wrapped: ${glob}`).toBe(true);
+    expect(glob.endsWith('}'), `not brace-wrapped: ${glob}`).toBe(true);
+  });
+
+  it('leaves a single alternative unwrapped', () => {
+    expect(scanExcludeGlob(['**/only/**'])).toBe('**/only/**');
+  });
+
+  it('yields nothing for an empty list rather than an empty group', () => {
+    // `{}` is not a pattern that excludes nothing — it is a pattern that may match
+    // unexpectedly. An empty string is the honest way to say "no exclusions".
+    expect(scanExcludeGlob([])).toBe('');
+  });
+
+  it('excludes the dependency directories the context type promises to omit', () => {
+    // RepoContext.topLevelDirs documents "Excludes VCS and dependency directories".
+    // While the glob was inert that comment was false, and node_modules was being
+    // listed as project structure.
+    for (const dir of ['node_modules', '.git', 'dist']) {
+      expect(
+        EXCLUDED_PATHS.some((p) => p.includes(dir)),
+        `${dir} is not excluded`,
+      ).toBe(true);
+    }
+  });
+
+  it('keeps every pattern anchored so it matches at any depth', () => {
+    // A pattern without a leading `**/` only matches at the workspace root, which
+    // would miss a nested node_modules in any monorepo or worktree layout.
+    for (const pattern of EXCLUDED_PATHS) {
+      expect(pattern.startsWith('**/'), `${pattern} is not depth-anchored`).toBe(true);
+    }
+  });
+
+  it('contains no pattern with a comma, which brace-joining would corrupt', () => {
+    for (const pattern of EXCLUDED_PATHS) {
+      expect(pattern).not.toContain(',');
+    }
   });
 });

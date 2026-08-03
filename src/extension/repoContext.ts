@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { scanExcludeGlob } from '../core/repo.js';
 import type { RepoContext } from '../core/repo.js';
 import { groundingEnabled, groundingMaxFiles } from './config.js';
 
@@ -15,23 +16,16 @@ import { groundingEnabled, groundingMaxFiles } from './config.js';
  * compile, so it has to stay cheap against the SC-003 latency budget.
  */
 
-const EXCLUDE = [
-  '**/node_modules/**',
-  '**/.git/**',
-  '**/dist/**',
-  '**/out/**',
-  '**/build/**',
-  '**/target/**',
-  '**/vendor/**',
-  '**/.venv/**',
-  '**/venv/**',
-  '**/__pycache__/**',
-  '**/coverage/**',
-  '**/.next/**',
-  '**/.nuxt/**',
-  '**/.gradle/**',
-  '**/*.min.js',
-].join(',');
+/**
+ * What the scan skips.
+ *
+ * The list and the glob that expresses it are pure, and live in `src/core/repo.ts`
+ * where a test can reach them — this constant was previously assembled here and
+ * was wrong for two features, because nothing without an editor host could see it
+ * (Principle VI). See `scanExcludeGlob` for what went wrong and why the braces
+ * matter.
+ */
+const EXCLUDE = scanExcludeGlob();
 
 const LANGUAGE_BY_EXT: Record<string, string> = {
   ts: 'TypeScript',

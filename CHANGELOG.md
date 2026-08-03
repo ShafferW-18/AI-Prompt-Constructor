@@ -5,6 +5,42 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] — 2026-08-03
+
+### Fixed
+
+- **Workspace scanning excluded nothing, and had not since the feature shipped.**
+  The exclusion list was joined with commas and handed to the editor's file search
+  as a single glob. A glob writes alternatives as `{a,b}`, so a bare comma-joined
+  string is one literal pattern containing commas — it matches no path, and every
+  exclusion silently did nothing.
+
+  The result was a confidently wrong answer from the feature whose whole purpose
+  is to stop the model guessing. On this repository the scan walked
+  `node_modules`, spent its 5,000-file budget on dependencies, reported itself
+  truncated, and named the languages of the toolchain as the project's:
+  **2,043 JavaScript files and 1,072 TypeScript, against the 2 and 52 actually
+  present.** `node_modules` and `dist` were listed as project structure, while
+  `RepoContext.topLevelDirs` documented that it excluded exactly those.
+
+  With the glob corrected, the same repository scans 138 files rather than 75,942,
+  reports TypeScript ahead of JavaScript in the right proportion, and is no longer
+  truncated.
+
+- **Agent worktrees are excluded**, being checkouts of the same repository. They
+  were 506 of the 644 files remaining after the fix above, inflating the
+  TypeScript count from 52 to 236 — a subtler wrong answer than counting
+  dependencies, and the same kind.
+
+### Changed
+
+- **The exclusion list and its glob moved into the portable core.** The bug
+  survived two features because it lived in the editor adapter, which imports
+  `vscode` and therefore has no unit tests. The list is pure data and the glob a
+  pure function of it, so neither had any business being there (Principle VI).
+  Seven assertions now cover it, including the exact shape of the original defect:
+  a comma-joined list that is not brace-wrapped.
+
 ## [0.4.2] — 2026-08-03
 
 ### Fixed

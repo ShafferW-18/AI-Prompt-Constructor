@@ -360,9 +360,20 @@ control is keyboard reachable, and the automated presentation checks pass.
 - **FR-027**: The panel MUST present a first-run state that states what it does
   and offers a working example intent.
 - **FR-028**: The presentation standard MUST be enforced by an automated check
-  that fails when a colour literal appears anywhere other than as a fallback on a
-  host-theme token. *(Extends Principle VI's "structure is tested, not reviewed"
-  to presentation.)*
+  that fails when a colour literal appears anywhere in the panel's presentation
+  assets, **including as a fallback on a host-theme token**. A fallback chain MUST
+  terminate in another host token or in a keyword that carries no colour of its
+  own. *(Extends Principle VI's "structure is tested, not reviewed" to
+  presentation.)*
+
+  *Amended during implementation.* This requirement originally exempted `var()`
+  fallbacks, which contradicted both SC-008 ("zero colours originate from the
+  panel" — a hardcoded fallback is such a colour) and the edge case below ("never
+  an introduced brand colour"). The contradiction was found when the gate passed
+  against a stylesheet the plan predicted it would fail. Resolved toward the
+  stricter reading because two statements outvoted one and because the strict rule
+  is achievable: `currentColor` and `transparent` terminate any chain without
+  introducing a colour.
 - **FR-029**: Displaying the panel MUST NOT require any network request.
   *(Constitution Principle V.)*
 

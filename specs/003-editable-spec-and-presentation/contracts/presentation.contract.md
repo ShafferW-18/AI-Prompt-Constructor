@@ -27,22 +27,27 @@ These fail the quality gate. `npm run check` is the gate.
 ### 1. No colour originates from the panel
 
 Colour literals — hex, `rgb()`, `rgba()`, `hsl()`, `hsla()`, and common named
-colours — MUST NOT appear in `media/` except as the fallback argument of a
-`var(--vscode-…)` reference.
+colours — MUST NOT appear anywhere in `media/`, **including as a `var()`
+fallback**.
 
-Keywords that carry no colour of their own are permitted anywhere:
-`transparent`, `currentColor`, `inherit`, `unset`, `initial`.
-
-Where a fallback is needed, it SHOULD chain to another theme token before
-resorting to a literal:
+Keywords that carry no colour of their own are permitted anywhere and are what a
+fallback chain terminates in: `transparent`, `currentColor`, `inherit`, `unset`,
+`initial`, `revert`.
 
 ```css
-/* preferred */
+/* correct — chains tokens, terminates in a colourless keyword */
 border-left-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, currentColor));
 
-/* tolerated, and flagged in review */
+/* rejected — #be1100 is a colour this panel introduced */
 border-left-color: var(--vscode-inputValidation-errorBorder, #be1100);
 ```
+
+*This rule was tightened during implementation.* It originally exempted
+fallbacks, and the gate consequently passed against a stylesheet whose validation
+colours fall back to a literal red and blue — while the plan predicted it would
+fail. Investigating that mismatch showed FR-028 contradicted SC-008 and the spec's
+own edge case; see FR-028's amendment note. The strict rule costs nothing, because
+a chain can always end in `currentColor`.
 
 *Enforced by*: `test/presentation.test.ts`. **Expected to fail on the stylesheet as
 it exists today** — four validation-colour fallbacks are a literal red and blue —

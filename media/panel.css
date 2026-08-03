@@ -111,17 +111,26 @@ button.link:hover {
   font-size: 0.9em;
 }
 
+/* Fallbacks chain through theme tokens and terminate in a colourless keyword,
+   never a literal (FR-028). The state is carried by the left border rather than
+   the fill, so falling back to a transparent background stays legible — which is
+   also what a high-contrast theme does, since it strips fills a dark theme
+   supplies. */
 .message {
   margin-top: 0.9rem;
   padding: 0.6rem 0.75rem;
   border-radius: 2px;
-  border-left: 3px solid var(--vscode-inputValidation-errorBorder, #be1100);
-  background: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 0, 0.1));
+  border-left: 3px solid
+    var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, currentColor));
+  background: var(--vscode-inputValidation-errorBackground, transparent);
 }
 
 .message.info {
-  border-left-color: var(--vscode-inputValidation-infoBorder, #007acc);
-  background: var(--vscode-inputValidation-infoBackground, rgba(0, 122, 204, 0.1));
+  border-left-color: var(
+    --vscode-inputValidation-infoBorder,
+    var(--vscode-textLink-foreground, currentColor)
+  );
+  background: var(--vscode-inputValidation-infoBackground, transparent);
 }
 
 .message button {
@@ -164,5 +173,5 @@ pre {
   font-family: var(--vscode-editor-font-family);
   padding: 0.1rem 0.3rem;
   border-radius: 2px;
-  background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.15));
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background, transparent));
 }

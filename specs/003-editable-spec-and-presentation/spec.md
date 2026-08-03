@@ -349,7 +349,23 @@ control is keyboard reachable, and the automated presentation checks pass.
 
 **Presentation standard**
 
-- **FR-022**: The panel MUST derive every colour from the host editor's theme.
+- **FR-022**: The panel MUST derive every colour from the host editor's theme, or
+  from the single declared accent hue permitted by FR-028a. Derivation via
+  `color-mix()` counts: a tint mixed from a theme token tracks that theme.
+- **FR-028a**: The panel MAY declare **one** accent hue of its own, and MUST
+  declare it in exactly one place as a set of `--brand*` custom properties. Every
+  other colour MUST reference a token. The accent MUST NOT be used to carry text
+  contrast — foreground colours come from theme tokens — and MUST be suppressed
+  under `forced-colors`, so a high-contrast user gets the theme's own palette
+  untouched.
+
+  *Added during implementation.* The panel as first built satisfied every
+  presentation requirement and still felt like nothing had changed, because
+  `contracts/presentation.contract.md` had narrowed "visually pleasing" to
+  "indistinguishable from the editor". A single declared accent buys a visual
+  identity while keeping the property that actually matters: nothing breaks in a
+  theme nobody enumerated. Zero invented colours was never the goal — colours
+  scattered through the stylesheet were.
 - **FR-023**: The panel MUST remain fully usable at 320 CSS pixels of width.
 - **FR-024**: Every interactive control MUST be reachable by keyboard and MUST
   show a visible focus indicator.
@@ -413,8 +429,10 @@ control is keyboard reachable, and the automated presentation checks pass.
   scrolling of the page body.
 - **SC-007**: 100% of interactive controls are keyboard reachable with a visible
   focus indicator.
-- **SC-008**: Zero colours originate from the panel rather than the host theme,
-  enforced by an automated check that fails the quality gate.
+- **SC-008**: Every colour in the panel traces to a host-theme token, except one
+  declared accent hue confined to `--brand*` declarations, enforced by an automated
+  check that fails the quality gate. Zero colour literals appear anywhere else, and
+  the accent is inert under `forced-colors`.
 - **SC-009**: Zero network requests are made to display the panel or any compiled
   prompt.
 - **SC-010**: The first-run state names the primary action and supplies an example

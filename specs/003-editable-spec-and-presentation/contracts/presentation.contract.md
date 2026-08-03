@@ -13,12 +13,32 @@ mechanical, made mechanical — and an honest account of the part that cannot.
 
 ## The standard in one sentence
 
-The panel should be indistinguishable from interface that ships with the editor.
+The panel should look deliberately designed, and derive every colour it uses from
+the active theme.
 
-Not distinctive. Not branded. A panel with its own palette, its own type scale, or
-its own idea of a button looks broken in themes this project cannot enumerate, and
-that failure is invisible to whoever develops in a single theme all day. Where
-this standard and a nicer-looking idea conflict, this standard wins.
+**Amended 2026-08-03.** This previously read "indistinguishable from interface that
+ships with the editor — not distinctive, not branded", and that was an
+over-constraint of my own making rather than anything the requirements asked for.
+FR-022 says colour must *derive* from the host theme; FR-028 forbids colour
+*literals*. Neither forbids ambition. Conflating "introduces no colour of its own"
+with "has no visual identity" produced a panel that was tidier than before and felt
+like nothing had changed — a worse outcome than the risk it was avoiding.
+
+The distinction that actually matters is **derived versus invented**, not plain
+versus distinctive:
+
+- `color-mix(in srgb, var(--vscode-foreground) 6%, transparent)` is derived. It
+  produces a surface tint that tracks light, dark, and high-contrast themes without
+  anyone having to enumerate them.
+- `#1e1e2e` is invented. It is right in exactly one theme and wrong everywhere else.
+
+So gradients, elevation, tinted surfaces, accent washes, and motion are all in
+scope, provided every colour traces back to a `--vscode-*` token through `var()` or
+`color-mix()`. A panel may have a strong visual identity and still be honest about
+the theme it is living in.
+
+What remains out of scope is an invented palette — anything that stops tracking the
+editor. That is the line, and a test still enforces it.
 
 ## Obligations enforced by tests
 

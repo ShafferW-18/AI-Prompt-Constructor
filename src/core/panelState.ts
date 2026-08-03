@@ -40,7 +40,7 @@ import { EDIT_SUBJECT, parsePromptSpec } from './schema.js';
 import type { PromptSpec } from './schema.js';
 import { explainStaleness, freshness } from './staleness.js';
 import type { StaleReason } from './staleness.js';
-import { stageLabel } from './stageLabel.js';
+import { PANEL_STAGE_ORDER, stageLabel } from './stageLabel.js';
 import type { PanelStage } from './stageLabel.js';
 import { resolvePreset } from './target.js';
 import type { Target } from './target.js';
@@ -142,6 +142,14 @@ export type OutboundMessage =
       grounding: boolean;
       intent: string;
       view: OutputView;
+      /**
+       * The compile pipeline, in order, with labels.
+       *
+       * Sent so the progress display can lay out the whole sequence and show
+       * position within it, without the webview holding a copy of the stage
+       * vocabulary that could drift from the engine's (FR-021).
+       */
+      stages: Array<{ id: PanelStage; label: string }>;
     }
   | { type: 'compiling' }
   | { type: 'stage'; stage: PanelStage; label: string }
@@ -259,6 +267,7 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
           grounding: state.grounding,
           intent: state.intent,
           view: state.view,
+          stages: PANEL_STAGE_ORDER.map((id) => ({ id, label: stageLabel(id) })),
         },
       ];
 

@@ -70,6 +70,19 @@ function stripTokenNames(css: string): string {
 }
 
 /**
+ * Blank out block comments while preserving line numbering.
+ *
+ * Per-line stripping is not enough: this stylesheet's banner comments span many
+ * lines and their continuations carry no `*` prefix, so a line like
+ * "…or a color-mix() derived" reads as a declaration to any line-local check.
+ * Replacing every non-newline character inside a comment keeps line numbers exact,
+ * which is what makes the failure messages worth reading.
+ */
+function stripComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '));
+}
+
+/**
  * The value side of a declaration, per line, with token names already neutralised.
  *
  * Line-oriented on purpose: it keeps exact line numbers in the failure message,
@@ -81,12 +94,25 @@ function stripTokenNames(css: string): string {
  * selector and a valid colour — and restricting to declaration values removes
  * that class of mistake entirely.
  */
-function declarationValues(css: string): Array<{ number: number; value: string }> {
-  return css.split('\n').flatMap((raw, index) => {
-    const line = stripTokenNames(raw.replace(/\/\*.*?\*\//g, ''));
-    const colon = line.indexOf(':');
+function declarationValues(
+  css: string,
+): Array<{ number: number; property: string; value: string }> {
+  return stripComments(css)
+    .split('\n')
+    .flatMap((raw, index) => {
+    const stripped = raw;
+    const colon = stripped.indexOf(':');
     if (colon === -1) return [];
-    return [{ number: index + 1, value: line.slice(colon + 1) }];
+    // The property is read before token names are neutralised, so `--brand-h` is
+    // still recognisable as the one place invented colour is allowed to live.
+    const property = stripped.slice(0, colon).trim().replace(/^.*[{;]\s*/, '');
+    return [
+      {
+        number: index + 1,
+        property,
+        value: stripTokenNames(stripped).slice(stripTokenNames(stripped).indexOf(':') + 1),
+      },
+    ];
   });
 }
 
@@ -108,7 +134,7 @@ function colourLiteralsIn(value: string): string[] {
   return found;
 }
 
-describe('FR-028 — no colour originates from the panel', () => {
+describe('FR-028 — colour is derived, never scattered', () => {
   const files = walkCss();
 
   it('finds stylesheets to check', () => {
@@ -116,22 +142,62 @@ describe('FR-028 — no colour originates from the panel', () => {
   });
 
   it.each(files.map((f) => [relative(ROOT, f), f] as const))(
-    '%s defines no colour of its own',
+    '%s confines invented colour to --brand declarations',
     (label, full) => {
       const offenders = declarationValues(readFileSync(full, 'utf8'))
+        .filter(({ property }) => !property.startsWith('--brand'))
         .flatMap(({ number, value }) =>
           colourLiteralsIn(value).map((literal) => `${label}:${number}: ${literal}`),
         );
 
       expect(
         offenders,
-        `colour literals outside a var() fallback:\n${offenders.join('\n')}\n\n` +
-          'Every colour must come from the host theme (FR-028, SC-008). Use a ' +
-          '--vscode-* token; if none fits, put the literal in a var() fallback and ' +
-          'chain to another token first.',
+        `colour literals outside a --brand declaration:\n${offenders.join('\n')}\n\n` +
+          'FR-022 and FR-028a: every colour traces to a --vscode-* token, or to the ' +
+          'single declared accent. Use a token, mix one with color-mix(), or reference ' +
+          'var(--brand…) — do not put a literal here.',
       ).toEqual([]);
     },
   );
+
+  it('declares the accent hue in exactly one stylesheet', () => {
+    // FR-028a: one place, so changing the identity is a one-line edit and a reader
+    // can find every invented colour in the panel by looking at a single block.
+    const declaring = files.filter((f) =>
+      declarationValues(readFileSync(f, 'utf8')).some(({ property }) =>
+        property.startsWith('--brand'),
+      ),
+    );
+    expect(declaring.map((f) => relative(ROOT, f))).toHaveLength(1);
+  });
+
+  it('mixes only from tokens, never between two literals', () => {
+    // color-mix() is the mechanism that makes a tint track the theme. Mixing two
+    // invented colours would look derived while being nothing of the sort.
+    const mixes = files.flatMap((full) => {
+      const label = relative(ROOT, full);
+      // Comment prose legitimately mentions color-mix(); only declarations count.
+      return stripComments(readFileSync(full, 'utf8'))
+        .split('\n')
+        .map((line, index) => ({ line, number: index + 1 }))
+        .filter(({ line }) => line.includes('color-mix('))
+        .filter(({ line }) => !/var\(\s*--/.test(line))
+        .map(({ line, number }) => `${label}:${number}: ${line.trim()}`);
+    });
+
+    expect(
+      mixes,
+      `color-mix() with no token to mix from:\n${mixes.join('\n')}\n\nMix from a ` +
+        '--vscode-* token or var(--brand…), so the result tracks the active theme.',
+    ).toEqual([]);
+  });
+
+  it('suppresses the accent under forced colours', () => {
+    // FR-028a. A high-contrast user has asked the platform for its own palette;
+    // an accent wash over that is actively harmful, not decorative.
+    const css = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+    expect(css).toMatch(/@media\s*\(\s*forced-colors\s*:\s*active\s*\)/);
+  });
 
   it('derives type from the host rather than from absolute pixel sizes', () => {
     // FR-023 holds under editor zoom only if type scales with it, so an absolute

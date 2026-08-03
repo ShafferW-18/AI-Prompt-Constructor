@@ -1,52 +1,126 @@
-/* Styled entirely with VS Code theme variables so the panel honours light, dark,
-   and high-contrast themes without a theme switch of its own.
-   `test/presentation.test.ts` fails the build on any colour literal, including
-   inside a var() fallback — a chain must end in a keyword that carries no colour,
-   such as currentColor or transparent (FR-028, SC-008).
+/* ═══════════════════════════════════════════════════════════════════════════
+   AI Prompt Constructor — panel styles
 
-   The standard is "indistinguishable from interface that ships with the editor",
-   not "distinctive". A panel with its own palette or type scale looks broken in
-   themes this project cannot enumerate, and that failure is invisible to whoever
-   develops in one theme all day. See contracts/presentation.contract.md.
+   One invented colour, declared once, in the --brand block immediately below.
+   Everything else is either a --vscode-* theme token or a color-mix() derived
+   from one, which is what lets a purple identity sit honestly inside a light,
+   dark, or high-contrast theme without anyone enumerating them.
 
-   Layout: single column at any width, two columns only when the specification
-   editor is open and there is room for both (FR-023, research D10). Sizing is
-   relative throughout, which is what makes editor zoom behave like reduced width
-   rather than as a separate case needing its own handling. */
+   `test/presentation.test.ts` fails the build on a colour literal anywhere
+   outside a --brand declaration, on a color-mix() with no token to mix from, and
+   if the forced-colors block goes missing (FR-022, FR-028, FR-028a, SC-008).
+
+   Surfaces mix the accent *into the theme's own background*, so the same rule
+   produces a deep violet wash on dark and a pale lilac on light. Text colour
+   always comes from a theme token, so contrast is never the accent's problem.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── The only invented colour in this panel ─────────────────────────────── */
+  --brand: #8b5cf6;
+  --brand-deep: #6d28d9;
+  --brand-lift: #a78bfa;
+
+  /* ── Everything below is derived ────────────────────────────────────────── */
+  --accent: var(--brand);
+  --accent-line: color-mix(in srgb, var(--brand) 45%, transparent);
+  --accent-soft: color-mix(in srgb, var(--brand) 16%, transparent);
+  --accent-faint: color-mix(in srgb, var(--brand) 8%, transparent);
+
+  /* Mixed into the editor background, so these track the theme's lightness. */
+  --surface: color-mix(in srgb, var(--brand) 5%, var(--vscode-editor-background));
+  --surface-raised: color-mix(in srgb, var(--brand) 9%, var(--vscode-editor-background));
+  --surface-sunken: color-mix(in srgb, var(--brand) 3%, var(--vscode-editor-background));
+
+  --hairline: color-mix(in srgb, var(--brand) 24%, transparent);
+  --hairline-soft: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+
+  --shadow-soft:
+    0 1px 2px color-mix(in srgb, var(--brand) 18%, transparent),
+    0 6px 18px color-mix(in srgb, var(--brand) 10%, transparent);
+  --shadow-lift:
+    0 2px 4px color-mix(in srgb, var(--brand) 22%, transparent),
+    0 12px 32px color-mix(in srgb, var(--brand) 14%, transparent);
+  --glow: 0 0 0 3px color-mix(in srgb, var(--brand) 26%, transparent);
+
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 120ms;
+  --slow: 260ms;
+}
 
 *,
 *::before,
 *::after {
-  /* Global border-box so a padded element can never exceed its column and push
-     the page into horizontal scrolling at 320px. */
+  /* Global border-box so padding can never widen a column and push the page into
+     horizontal scrolling at 320px. */
   box-sizing: border-box;
 }
 
 body {
-  padding: 1rem;
+  margin: 0;
+  padding: 1.15rem 1.15rem 2rem;
   font-family: var(--vscode-font-family);
   font-size: var(--vscode-font-size);
   color: var(--vscode-foreground);
-  background: var(--vscode-editor-background);
-  /* The page itself must never scroll sideways. Wide content scrolls inside its
-     own container instead — see .rendered and pre below (SC-006). */
+  /* A directional wash rather than a flat fill: derived from the accent, so it is
+     a violet haze on dark themes and barely-there lilac on light ones. */
+  background:
+    radial-gradient(120% 60% at 0% 0%, var(--accent-faint), transparent 70%),
+    var(--vscode-editor-background);
+  /* The page itself never scrolls sideways — wide content scrolls in its own
+     container instead (SC-006). */
   overflow-x: hidden;
 }
 
-/* ------------------------------------------------------------------- zones -- */
+/* ─────────────────────────────────────────────────────────────── typography ── */
 
-.zone + .zone,
-.zone + .message,
-.message + .message {
-  margin-top: 1.1rem;
+h1,
+h2,
+h3 {
+  letter-spacing: -0.011em;
 }
 
-/* ------------------------------------------------------------------- input -- */
+/* Small structural labels. Uppercase and tracked out so they read as chrome
+   rather than as content competing with the prompt. */
+.eyebrow,
+.group-label,
+.field > label {
+  font-size: 0.71em;
+  font-weight: 600;
+  letter-spacing: 0.085em;
+  text-transform: uppercase;
+  color: var(--vscode-descriptionForeground);
+}
 
 .field-label {
   display: block;
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.45rem;
   font-weight: 600;
+  letter-spacing: -0.006em;
+}
+
+/* ───────────────────────────────────────────────────────────────────── zones ── */
+
+.zone + .zone,
+.zone + .message,
+.message + .message,
+.message + .empty,
+.zone + .empty {
+  margin-top: 1.15rem;
+}
+
+/* ───────────────────────────────────────────────────────────────────── input ── */
+
+.zone-input {
+  padding: 0.95rem 1rem 0.85rem;
+  border: 1px solid var(--hairline-soft);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
 }
 
 textarea,
@@ -56,22 +130,36 @@ input[type='text'] {
   font-size: inherit;
   color: var(--vscode-input-foreground);
   background: var(--vscode-input-background);
-  border: 1px solid var(--vscode-input-border, transparent);
-  border-radius: 2px;
-  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--vscode-input-border, var(--hairline-soft));
+  border-radius: var(--r-sm);
+  padding: 0.5rem 0.6rem;
   max-width: 100%;
+  transition:
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease);
+}
+
+textarea:hover,
+select:hover,
+input[type='text']:hover {
+  border-color: var(--accent-line);
 }
 
 textarea {
   width: 100%;
   resize: vertical;
+  line-height: 1.55;
+}
+
+#intent {
+  font-size: 1.02em;
 }
 
 .controls {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.6rem;
+  gap: 0.55rem;
+  margin-top: 0.7rem;
   flex-wrap: wrap;
 }
 
@@ -82,7 +170,11 @@ textarea {
 .checkbox {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
+}
+
+.checkbox input {
+  accent-color: var(--accent);
 }
 
 .spacer {
@@ -90,186 +182,379 @@ textarea {
 }
 
 .blurb {
-  margin: 0.5rem 0 0;
+  margin: 0.6rem 0 0;
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--accent-line);
   color: var(--vscode-descriptionForeground);
   font-size: 0.9em;
+  line-height: 1.5;
 }
 
-/* ----------------------------------------------------------------- buttons -- */
+/* ─────────────────────────────────────────────────────────────────── buttons ── */
 
 button {
   font-family: inherit;
   font-size: inherit;
-  padding: 0.35rem 0.8rem;
-  border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 2px;
+  padding: 0.38rem 0.85rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-sm);
   cursor: pointer;
-  color: var(--vscode-button-secondaryForeground);
-  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-foreground);
+  background: var(--surface-raised);
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    box-shadow var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
 }
 
 button:hover {
-  background: var(--vscode-button-secondaryHoverBackground);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  transform: translateY(-1px);
 }
 
+button:active {
+  transform: translateY(0);
+}
+
+/* The primary action carries the accent as a gradient — the one place the brand
+   is fully saturated rather than mixed down. */
 button.primary {
   color: var(--vscode-button-foreground);
-  background: var(--vscode-button-background);
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--brand-lift), var(--brand));
+  box-shadow: var(--shadow-soft);
+  font-weight: 600;
 }
 
 button.primary:hover {
-  background: var(--vscode-button-hoverBackground);
+  background: linear-gradient(180deg, var(--brand), var(--brand-deep));
+  box-shadow: var(--shadow-lift);
 }
 
 button:disabled {
-  opacity: 0.5;
+  opacity: 0.55;
   cursor: default;
+  transform: none;
+  box-shadow: none;
 }
 
-/* "View" sits next to the grounding checkbox and shows exactly what would be
-   sent. Styled as a link so it reads as an inspection affordance, not an action. */
 button.link,
 button.disclosure {
-  padding: 0 0.2rem;
+  padding: 0.15rem 0.2rem;
   border: none;
   background: none;
-  color: var(--vscode-textLink-foreground);
-  text-decoration: underline;
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent-line);
+  border-radius: 0;
 }
 
 button.link:hover,
 button.disclosure:hover {
   background: none;
-  color: var(--vscode-textLink-activeForeground);
+  border-bottom-color: var(--accent);
+  transform: none;
 }
 
+/* Icon buttons in the editor's lists. */
 button.mini {
-  padding: 0.1rem 0.4rem;
-  font-size: 0.9em;
-  line-height: 1.4;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem;
+  min-height: 1.6em;
+  min-width: 1.6em;
+  border-radius: var(--r-sm);
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border-color: transparent;
 }
 
-/* FR-024: every interactive control shows a visible focus indicator, drawn from
-   the theme's own focus colour. `:focus-visible` rather than `:focus` so a mouse
-   click does not leave a ring on a button, while keyboard traversal always does —
-   and text fields match it whenever focused, which is what you want there. */
+button.mini:hover {
+  color: var(--vscode-foreground);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+button.mini svg {
+  display: block;
+}
+
+button.add {
+  padding: 0.2rem 0.5rem;
+  gap: 0.3rem;
+  font-size: 0.85em;
+}
+
+/* FR-024: keyboard traversal always shows a ring; a mouse click on a button does
+   not. Drawn from the accent, with the theme's focus colour as the fallback. */
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder, currentColor);
-  outline-offset: -1px;
+  /* The ring itself stays the theme's focus colour, which is guaranteed to contrast
+     against that theme's surfaces. The accent contributes the glow around it —
+     distinctive, without making focus visibility depend on an invented hue. */
+  outline: 2px solid var(--vscode-focusBorder, var(--accent));
+  outline-offset: 1px;
+  box-shadow: var(--glow);
 }
 
-/* --------------------------------------------------------------- callouts -- */
+textarea:focus-visible,
+input[type='text']:focus-visible {
+  outline-offset: -1px;
+  border-color: var(--vscode-focusBorder, var(--accent));
+}
+
+/* ──────────────────────────────────────────────────────────────── progress ── */
+
+/* A 43-second median wait is the single longest thing this tool asks of anyone,
+   so it gets a real affordance rather than a changing button label: a filling
+   rail, the phase named, elapsed time, and the pipeline laid out so the position
+   in it is obvious. Nothing here is synthesised — every step is a phase the host
+   actually reports (FR-021). */
+.progress {
+  margin-top: 1.15rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-soft);
+}
+
+.progress-rail {
+  height: 0.2rem;
+  border-radius: 999px;
+  background: var(--accent-faint);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand-deep), var(--brand-lift));
+  transition: width var(--slow) var(--ease);
+}
+
+.progress-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.progress-phase {
+  flex: 1 1 auto;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+}
+
+.progress-time {
+  color: var(--vscode-descriptionForeground);
+  font-family: var(--vscode-editor-font-family);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9em;
+}
+
+.steps {
+  display: flex;
+  gap: 0.45rem;
+  margin: 0.7rem 0 0;
+  padding: 0;
+  list-style: none;
+  flex-wrap: wrap;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78em;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.65;
+  transition: opacity var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.step-dot {
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 999px;
+  background: var(--accent-faint);
+  border: 1px solid var(--hairline);
+  transition: background var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+
+.step.done {
+  opacity: 0.9;
+}
+
+.step.done .step-dot {
+  background: var(--accent-line);
+  border-color: transparent;
+}
+
+.step.active {
+  opacity: 1;
+  color: var(--vscode-foreground);
+  font-weight: 600;
+}
+
+.step.active .step-dot {
+  background: var(--brand);
+  border-color: transparent;
+  box-shadow: var(--glow);
+  animation: pulse 1.6s var(--ease) infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 40%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 0%, transparent);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────── callouts ── */
 
 .message {
-  padding: 0.6rem 0.75rem;
-  border-radius: 2px;
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--r-md);
+  border: 1px solid
+    color-mix(in srgb, var(--vscode-errorForeground, currentColor) 35%, transparent);
   border-left: 3px solid
     var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, currentColor));
-  background: var(--vscode-inputValidation-errorBackground, transparent);
+  background: var(--vscode-inputValidation-errorBackground, var(--surface-raised));
   overflow-wrap: anywhere;
+  animation: rise var(--slow) var(--ease) both;
 }
 
 .message.info {
-  border-left-color: var(
-    --vscode-inputValidation-infoBorder,
-    var(--vscode-textLink-foreground, currentColor)
-  );
-  background: var(--vscode-inputValidation-infoBackground, transparent);
+  border-color: var(--accent-line);
+  border-left-color: var(--accent);
+  background: var(--surface-raised);
 }
 
 /* A stale prompt is not a failure — it is a prompt that no longer matches the
-   selection — so it must not look like an error. */
+   selection — so it reads as attention, not alarm. */
 .message.stale {
-  border-left-color: var(
-    --vscode-editorWarning-foreground,
-    var(--vscode-focusBorder, currentColor)
-  );
-  background: var(--vscode-inputValidation-warningBackground, transparent);
+  border-color: var(--accent-line);
+  border-left-color: var(--brand);
+  background: linear-gradient(90deg, var(--accent-faint), transparent);
 }
 
 .message button {
-  margin-top: 0.5rem;
+  margin-top: 0.6rem;
 }
 
-/* A suggested shell command. Shown so the user can run it themselves — the
-   extension never executes a sign-in flow on their behalf. */
 .remedy {
   margin-top: 0.5rem;
 }
 
-.remedy code {
+.remedy code,
+code {
   font-family: var(--vscode-editor-font-family);
-  padding: 0.1rem 0.3rem;
-  border-radius: 2px;
-  background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background, transparent));
+  padding: 0.1rem 0.35rem;
+  border-radius: var(--r-sm);
+  background: var(--accent-faint);
+  color: var(--vscode-textPreformat-foreground, currentColor);
 }
 
-/* ------------------------------------------------------------ empty state -- */
+/* ──────────────────────────────────────────────────────────── empty state ── */
 
-/* FR-027 and SC-010. Shown until the first compile: what the panel does, and an
-   example that works unmodified. A blank textarea with no explanation is the
-   worst first impression a tool like this can make. */
+/* FR-027 and SC-010. The first thing anyone sees, so it gets the accent at its
+   most confident: a gradient edge and an example that runs on one click. */
 .empty {
-  margin-top: 1.1rem;
-  padding: 0.9rem 1rem;
-  border: 1px dashed var(--vscode-panel-border, currentColor);
-  border-radius: 2px;
+  position: relative;
+  padding: 1.15rem 1.2rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(90% 120% at 100% 0%, var(--accent-faint), transparent 60%),
+    var(--surface);
+  box-shadow: var(--shadow-soft);
+  overflow: hidden;
+}
+
+.empty::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  /* Relative so it scales with editor zoom, which is also why the width gate
+     flags absolute values here. */
+  width: 0.2rem;
+  background: linear-gradient(180deg, var(--brand-lift), var(--brand-deep));
 }
 
 .empty-lead {
   margin: 0;
-  line-height: 1.5;
+  font-size: 1.05em;
+  line-height: 1.55;
+  max-width: 46em;
 }
 
 .empty-hint {
-  margin: 0.7rem 0 0.5rem;
+  margin: 0.85rem 0 0.55rem;
   color: var(--vscode-descriptionForeground);
   font-size: 0.9em;
 }
 
 button.example {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   text-align: left;
   max-width: 100%;
   white-space: normal;
   font-family: var(--vscode-editor-font-family);
+  font-size: 0.92em;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--r-md);
+  border-color: var(--accent-line);
+  background: var(--surface-raised);
 }
 
-/* ------------------------------------------------------------------ output -- */
+button.example:hover {
+  background: var(--accent-soft);
+  box-shadow: var(--shadow-soft);
+}
+
+/* ──────────────────────────────────────────────────────────────── output ── */
 
 .output-header {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  margin-bottom: 0.4rem;
+  gap: 0.55rem;
+  margin-bottom: 0.6rem;
   flex-wrap: wrap;
 }
 
 .status {
-  /* Grows to push the buttons right, but may shrink and wrap rather than force
-     the row wider than the panel. */
   flex: 1 1 8rem;
   min-width: 0;
   color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
+  font-size: 0.87em;
   overflow-wrap: anywhere;
 }
 
-/* Single column by default. Two only when the editor is open and there is room:
-   side-by-side is much better for editing, and impossible at 320px. */
 .panes {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: 1.15rem;
   align-items: start;
 }
 
+/* Two columns only when the editor is open and there is room for both. */
 @media (min-width: 55rem) {
   .panes.editing {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
   }
 }
 
@@ -277,54 +562,87 @@ button.example {
   min-width: 0;
 }
 
+/* The stale treatment: the prompt visibly recedes, so it reads as out of date
+   before a word of the callout is read. */
+.pane-prompt {
+  transition: opacity var(--slow) var(--ease), filter var(--slow) var(--ease);
+}
+
+.pane-prompt.is-stale {
+  opacity: 0.5;
+  filter: saturate(0.4);
+}
+
 pre {
   margin: 0;
-  padding: 0.8rem;
+  padding: 0.9rem 1rem;
   white-space: pre-wrap;
   word-break: break-word;
-  /* Belt and braces: wrapping should prevent this, but an unbreakable token must
-     scroll here rather than widening the page. */
   overflow-x: auto;
   font-family: var(--vscode-editor-font-family);
   font-size: var(--vscode-editor-font-size);
   color: var(--vscode-editor-foreground);
-  background: var(--vscode-textCodeBlock-background, var(--vscode-editor-background));
-  border: 1px solid var(--vscode-panel-border, transparent);
-  border-radius: 2px;
+  background: var(--surface-sunken);
+  border: 1px solid var(--hairline-soft);
+  border-radius: var(--r-lg);
 }
 
-/* The rendered projection of the prompt. Type comes from the editor so this reads
-   as a document rather than as a web page. */
 .rendered {
-  padding: 0.8rem;
-  border: 1px solid var(--vscode-panel-border, transparent);
-  border-radius: 2px;
-  background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background, transparent));
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-soft);
   overflow-wrap: anywhere;
   overflow-x: auto;
+  line-height: 1.6;
+}
+
+.reveal {
+  animation: rise var(--slow) var(--ease) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .rendered h1,
 .rendered h2,
 .rendered h3,
-.notes h1,
 .notes h2,
 .notes h3 {
-  margin: 1.1em 0 0.4em;
-  line-height: 1.25;
+  margin: 1.25em 0 0.45em;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
+/* Section headings get an accent marker, which is what turns a wall of markdown
+   into something scannable. */
+.rendered h2,
+.rendered h3 {
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--accent-line);
+}
+
 .rendered h1 {
-  font-size: 1.3em;
+  font-size: 1.35em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid var(--hairline);
 }
 
 .rendered h2 {
-  font-size: 1.15em;
+  font-size: 1.16em;
 }
 
 .rendered h3 {
-  font-size: 1em;
+  font-size: 1.02em;
 }
 
 .rendered > :first-child,
@@ -334,67 +652,62 @@ pre {
 
 .rendered p,
 .notes p {
-  margin: 0.5em 0;
-  line-height: 1.5;
+  margin: 0.6em 0;
 }
 
 .rendered ul,
 .rendered ol,
 .notes ul,
 .notes ol {
-  margin: 0.5em 0;
-  /* Enough to hold a two-digit marker without the text hanging off the edge at
-     320px, and no more. */
-  padding-left: 1.6em;
+  margin: 0.6em 0;
+  padding-left: 1.5em;
 }
 
 .rendered li,
 .notes li {
-  margin: 0.25em 0;
-  line-height: 1.5;
+  margin: 0.3em 0;
+  padding-left: 0.15em;
 }
 
-.rendered code,
-.notes code {
-  font-family: var(--vscode-editor-font-family);
-  padding: 0.1rem 0.3rem;
-  border-radius: 2px;
-  background: var(--vscode-textPreformat-background, transparent);
-  color: var(--vscode-textPreformat-foreground, currentColor);
-  overflow-wrap: anywhere;
+.rendered li::marker,
+.notes li::marker {
+  color: var(--accent);
 }
 
 .rendered hr {
   border: none;
-  border-top: 1px solid var(--vscode-panel-border, currentColor);
-  margin: 1em 0;
+  border-top: 1px solid var(--hairline);
+  margin: 1.2em 0;
 }
 
-/* FR-018: operator notes must be unmistakably separated from the prompt body.
-   A distinct region with its own caption, not merely a rule in the same flow. */
+/* FR-018: operator notes must be unmistakably separated from the prompt body. */
 .notes {
-  margin-top: 1.1rem;
-  padding: 0.8rem;
-  border: 1px dashed var(--vscode-panel-border, currentColor);
-  border-radius: 2px;
+  margin-top: 1.15rem;
+  padding: 0.9rem 1rem;
+  border: 1px dashed var(--accent-line);
+  border-radius: var(--r-lg);
+  background: var(--surface-sunken);
 }
 
 .notes-heading {
   margin: 0;
-  font-size: 1em;
+  font-size: 0.95em;
 }
 
 .notes-caption {
-  margin: 0.15rem 0 0.6rem;
+  margin: 0.2rem 0 0.7rem;
   color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
+  font-size: 0.85em;
 }
 
-/* ------------------------------------------------------------- spec editor -- */
+/* ─────────────────────────────────────────────────────────── spec editor ── */
 
-/* Editing the specification re-renders with no model call, which is the point of
-   the feature. Collapsed by default because the common flow is compile, read,
-   copy — the disclosure keeps the panel calm until editing is wanted. */
+.pane-editor {
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
 
 .editor-header {
   display: flex;
@@ -405,22 +718,20 @@ pre {
 
 .editor-hint {
   color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
+  font-size: 0.85em;
 }
 
 #editor {
-  margin-top: 0.7rem;
+  margin-top: 0.85rem;
 }
 
 .field {
-  margin: 0.6rem 0;
+  margin: 0.75rem 0;
 }
 
 .field > label {
   display: block;
-  margin-bottom: 0.2rem;
-  color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
+  margin-bottom: 0.3rem;
 }
 
 .field input[type='text'],
@@ -428,41 +739,40 @@ pre {
   width: 100%;
 }
 
-/* A collection: context entries, directives, constraints, notes. */
 .group {
-  margin: 0.9rem 0;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--vscode-panel-border, currentColor);
-  border-radius: 2px;
+  margin: 1rem 0;
+  padding: 0.7rem 0.8rem 0.8rem;
+  border: 1px solid var(--hairline-soft);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
 }
 
 .group-head {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.5rem;
   flex-wrap: wrap;
 }
 
 .group-label {
   flex: 1 1 auto;
-  font-weight: 600;
 }
 
 .group-empty {
   margin: 0.2rem 0;
   color: var(--vscode-descriptionForeground);
-  font-size: 0.9em;
+  font-size: 0.88em;
+  font-style: italic;
 }
 
-/* One entry: its control, then its reorder and remove buttons. Wraps rather than
-   overflowing, so the row survives a 320px panel. */
 .row {
   display: flex;
   align-items: flex-start;
   gap: 0.4rem;
-  margin: 0.35rem 0;
+  margin: 0.4rem 0;
   flex-wrap: wrap;
+  border-radius: var(--r-sm);
 }
 
 .row > input[type='text'],
@@ -471,17 +781,46 @@ pre {
   min-width: 0;
 }
 
+/* Row controls stay quiet until the row is engaged, so a long list reads as
+   content rather than as a wall of buttons. */
 .row-controls {
   display: inline-flex;
-  gap: 0.2rem;
+  gap: 0.15rem;
   flex: 0 0 auto;
+  opacity: 0.4;
+  transition: opacity var(--fast) var(--ease);
 }
 
-/* A section or a note: a compound entry with its own nested collection. */
+.row:hover .row-controls,
+.row:focus-within .row-controls,
+.card:hover .row-controls,
+.card:focus-within .row-controls {
+  opacity: 1;
+}
+
+/* Briefly marks the entry that just moved, so a reorder is legible. */
+.row.moved,
+.card.moved {
+  animation: flash var(--slow) var(--ease) both;
+}
+
+@keyframes flash {
+  from {
+    background: var(--accent-soft);
+  }
+  to {
+    background: transparent;
+  }
+}
+
 .card {
-  margin: 0.5rem 0;
-  padding: 0.5rem 0.6rem;
-  border-left: 2px solid var(--vscode-panel-border, currentColor);
+  position: relative;
+  margin: 0.6rem 0;
+  padding: 0.6rem 0.7rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline-soft);
+  border-left: 2px solid var(--accent-line);
+  background: var(--surface);
 }
 
 .card-head {
@@ -491,17 +830,33 @@ pre {
 }
 
 .ordinal {
-  flex: 1 1 auto;
-  color: var(--vscode-descriptionForeground);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5em;
+  height: 1.5em;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--vscode-foreground);
+  font-size: 0.78em;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
+.card-head .row-controls {
+  margin-left: auto;
+}
+
 /* FR-006: the offending field is named and marked, and the last valid rendering
-   stays on screen while the operator fixes it. */
+   stays on screen while it is fixed. */
 .field-error {
-  margin: 0.3rem 0;
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--r-sm);
+  border-left: 2px solid var(--vscode-errorForeground, currentColor);
+  background: var(--vscode-inputValidation-errorBackground, transparent);
   color: var(--vscode-errorForeground, currentColor);
-  font-size: 0.9em;
+  font-size: 0.88em;
 }
 
 .invalid {
@@ -510,34 +865,46 @@ pre {
   outline-offset: -1px;
 }
 
-/* ------------------------------------------------------------ narrow panel -- */
+/* ────────────────────────────────────────────────────────── narrow panel ── */
 
-/* A webview gets dragged narrow, and a three-way editor split is common. At this
-   width the row of controls stacks, so the spacer that pushes Compile to the
-   right would leave a gap in the middle of a wrapped line. */
 @media (max-width: 26rem) {
   body {
-    padding: 0.6rem;
+    padding: 0.7rem 0.7rem 1.4rem;
   }
 
   .spacer {
     display: none;
   }
 
+  .zone-input,
   .rendered,
   pre,
   .notes,
-  .empty {
-    padding: 0.6rem;
+  .empty,
+  .pane-editor,
+  .progress {
+    padding: 0.7rem 0.75rem;
+  }
+
+  /* Controls are always visible when there is no room to hover-reveal them, and
+     no pointer to hover with on a touch device. */
+  .row-controls {
+    opacity: 1;
   }
 }
 
-/* ----------------------------------------------------------------- motion -- */
+@media (hover: none) {
+  .row-controls {
+    opacity: 1;
+  }
+}
 
-/* FR-025. Nothing in this panel animates today: progress is reported as changing
-   text, which is information rather than decoration, and needs no spinner to
-   prove it is alive. This block exists so that stays true — anything added later
-   is suppressed for an operator who asked for less motion. */
+/* ──────────────────────────────────────────────────────────────── motion ── */
+
+/* FR-025. The panel now genuinely animates — a filling rail, a pulsing active
+   phase, results that rise in — so this block does real work rather than
+   guarding against future additions. Everything it disables is decoration;
+   nothing here is the only channel any information travels through. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -546,5 +913,53 @@ pre {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  button:hover {
+    transform: none;
+  }
+}
+
+/* ─────────────────────────────────────────────────────── forced colours ── */
+
+/* FR-028a. A high-contrast user has asked the platform for its own palette, and
+   an accent wash over that is harmful rather than decorative. Every derived
+   token collapses to a system colour, so the panel keeps its structure and loses
+   its identity — which is the correct trade here. */
+@media (forced-colors: active) {
+  :root {
+    --accent: currentColor;
+    --accent-line: currentColor;
+    --accent-soft: transparent;
+    --accent-faint: transparent;
+    --surface: transparent;
+    --surface-raised: transparent;
+    --surface-sunken: transparent;
+    --hairline: currentColor;
+    --hairline-soft: currentColor;
+    --shadow-soft: none;
+    --shadow-lift: none;
+    --glow: none;
+  }
+
+  body {
+    background: var(--vscode-editor-background);
+  }
+
+  button.primary,
+  .progress-fill,
+  .step.active .step-dot,
+  .step.done .step-dot,
+  .empty::before {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+
+  button.primary {
+    color: ButtonFace;
+  }
+
+  .step.active .step-dot {
+    animation: none;
   }
 }

@@ -39,9 +39,58 @@
     editor: document.getElementById('editor'),
     editorHint: document.getElementById('editorHint'),
     panes: document.getElementById('panes'),
+    promptPane: document.querySelector('.pane-prompt'),
     emptyState: document.getElementById('empty-state'),
     example: document.getElementById('example'),
+    progress: document.getElementById('progress'),
+    progressFill: document.getElementById('progressFill'),
+    progressPhase: document.getElementById('progressPhase'),
+    progressTime: document.getElementById('progressTime'),
+    steps: document.getElementById('steps'),
   };
+
+  /**
+   * Inline SVG icons, built with createElementNS.
+   *
+   * Chosen over an icon font on purpose: no `font-src` in the CSP, no shipped
+   * asset, no dependency, and they inherit `currentColor` so they track the theme
+   * for free. Every path below is a constant in this file, so there is no
+   * untrusted string anywhere near the DOM.
+   */
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ICON_PATHS = {
+    up: 'M3.5 9.5 8 5l4.5 4.5',
+    down: 'M3.5 6.5 8 11l4.5-4.5',
+    remove: 'M4.5 4.5l7 7M11.5 4.5l-7 7',
+    add: 'M8 3.5v9M3.5 8h9',
+    spark: 'M8 2.5l1.5 3.6 3.9.3-3 2.5.9 3.8L8 10.7l-3.3 2 .9-3.8-3-2.5 3.9-.3z',
+  };
+
+  function icon(name) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '13');
+    svg.setAttribute('height', '13');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.5');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    // Decorative: the accessible name lives on the button's aria-label.
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', ICON_PATHS[name]);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  /** Re-trigger the entrance animation on a node that is already in the DOM. */
+  function reveal(node) {
+    node.classList.remove('reveal');
+    void node.offsetWidth;
+    node.classList.add('reveal');
+  }
 
   let presets = [];
   let view = 'rendered';
@@ -128,6 +177,7 @@
     // Once there is a prompt on screen, the introduction has served its purpose.
     el.emptyState.hidden = true;
     applyView();
+    reveal(view === 'source' ? el.output : el.rendered);
   }
 
   // ------------------------------------------------------------- spec editor
@@ -216,14 +266,28 @@
     return wrap;
   }
 
-  function miniButton(text, title, onClick, disabled) {
+  function miniButton(iconName, title, onClick, disabled) {
     const button = document.createElement('button');
     button.className = 'mini';
-    button.textContent = text;
+    button.appendChild(icon(iconName));
     button.title = title;
-    // The glyphs are decorative; the accessible name carries the meaning.
+    // The glyph is decorative; the accessible name carries the meaning.
     button.setAttribute('aria-label', title);
     button.disabled = disabled === true;
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  /** A labelled add button — the one control that should read as an invitation. */
+  function addButton(title, onClick) {
+    const button = document.createElement('button');
+    button.className = 'mini add';
+    button.appendChild(icon('add'));
+    const label = document.createElement('span');
+    label.textContent = 'Add';
+    button.appendChild(label);
+    button.title = title;
+    button.setAttribute('aria-label', title);
     button.addEventListener('click', onClick);
     return button;
   }
@@ -241,7 +305,7 @@
 
     controls.appendChild(
       miniButton(
-        '↑',
+        'up',
         'Move up',
         function () {
           const previous = arr[index - 1];
@@ -254,7 +318,7 @@
     );
     controls.appendChild(
       miniButton(
-        '↓',
+        'down',
         'Move down',
         function () {
           const next = arr[index + 1];
@@ -266,7 +330,7 @@
       ),
     );
     controls.appendChild(
-      miniButton('✕', 'Remove', function () {
+      miniButton('remove', 'Remove', function () {
         arr.splice(index, 1);
         structuralChange();
       }),
@@ -282,7 +346,7 @@
     name.className = 'group-label';
     name.textContent = labelText;
     head.appendChild(name);
-    head.appendChild(miniButton('+ Add', addTitle, onAdd));
+    head.appendChild(addButton(addTitle, onAdd));
     return head;
   }
 
@@ -657,14 +721,57 @@
   // ----------------------------------------------------------------- progress
 
   let ticker = null;
-  let stageLabel = '';
+  let stages = [];
+  let stageIndex = -1;
+
+  /** Lay out the pipeline once, from the list the host sent (FR-021). */
+  function buildSteps() {
+    el.steps.textContent = '';
+    stages.forEach(function (stage) {
+      const item = document.createElement('li');
+      item.className = 'step';
+      item.setAttribute('data-stage', stage.id);
+      const dot = document.createElement('span');
+      dot.className = 'step-dot';
+      item.appendChild(dot);
+      const label = document.createElement('span');
+      label.className = 'step-label';
+      label.textContent = stage.label;
+      item.appendChild(label);
+      el.steps.appendChild(item);
+    });
+  }
 
   /**
-   * Elapsed seconds plus the current phase.
+   * Mark position in the pipeline.
+   *
+   * The rail fills to the active phase rather than interpolating within it: the
+   * host does not know how far through the model call it is, and pretending
+   * otherwise would make a genuine stall look like progress
+   * (contracts/panel-protocol.contract.md § 6).
+   */
+  function markStage(id) {
+    stageIndex = stages.findIndex(function (s) {
+      return s.id === id;
+    });
+
+    Array.prototype.forEach.call(el.steps.children, function (node, i) {
+      node.classList.toggle('done', i < stageIndex);
+      node.classList.toggle('active', i === stageIndex);
+    });
+
+    const active = stages[stageIndex];
+    el.progressPhase.textContent = active ? active.label : 'Compiling';
+    const pct = stages.length > 1 ? (stageIndex / (stages.length - 1)) * 100 : 0;
+    el.progressFill.style.width = Math.max(4, pct) + '%';
+  }
+
+  /**
+   * Elapsed seconds, alongside the phase.
    *
    * The phase matters more than the counter. The local CLI backend has a measured
-   * median of 43s, and "Compiling… 31s" is indistinguishable from wedged — which is
-   * the failure the timeout exists for. "Waiting on the model… 31s" is not.
+   * median of 43s, and a bare "Compiling… 31s" is indistinguishable from wedged —
+   * which is the failure the timeout exists for.
    */
   function setBusy(busy) {
     el.compile.disabled = busy;
@@ -677,17 +784,27 @@
 
     if (!busy) {
       el.compile.textContent = 'Compile';
-      stageLabel = '';
+      // The panel keeps the last phase on screen after a failure, so a stall stays
+      // attributable without opening the log (FR-020). It is cleared when the next
+      // compile starts, not when this one ends.
       return;
     }
 
+    el.compile.textContent = 'Compiling…';
+    stageIndex = -1;
+    el.progressFill.style.width = '4%';
+    el.progressPhase.textContent = 'Starting';
+    el.progressTime.textContent = '0s';
+    Array.prototype.forEach.call(el.steps.children, function (node) {
+      node.classList.remove('done', 'active');
+    });
+    el.progress.hidden = false;
+    reveal(el.progress);
+
     const started = Date.now();
-    const render = function () {
-      const elapsed = Math.floor((Date.now() - started) / 1000);
-      el.compile.textContent = (stageLabel || 'Compiling') + '… ' + elapsed + 's';
-    };
-    render();
-    ticker = setInterval(render, 1000);
+    ticker = setInterval(function () {
+      el.progressTime.textContent = Math.floor((Date.now() - started) / 1000) + 's';
+    }, 1000);
   }
 
   function updateBlurb() {
@@ -741,6 +858,8 @@
     vscode.postMessage({ type: 'viewContext' });
   });
 
+  el.example.insertBefore(icon('spark'), el.example.firstChild);
+
   el.example.addEventListener('click', function () {
     // SC-010: the example must compile unmodified, so this fills the box and runs
     // it rather than leaving the operator to guess whether it is ready.
@@ -788,6 +907,8 @@
     switch (msg.type) {
       case 'init':
         presets = msg.presets;
+        stages = msg.stages || [];
+        buildSteps();
         el.target.textContent = '';
         presets.forEach(function (p) {
           const option = document.createElement('option');
@@ -830,11 +951,12 @@
         break;
 
       case 'stage':
-        stageLabel = msg.label;
+        markStage(msg.stage);
         break;
 
       case 'result':
         setBusy(false);
+        el.progress.hidden = true;
         showResult(msg);
         // A fresh compile, or a replay after the webview reloaded. Either way the
         // host's specification is authoritative and the draft is replaced.
@@ -854,11 +976,15 @@
 
       case 'stale':
         showStale(msg.detail);
+        // The prompt visibly recedes, so it reads as out of date before a word of
+        // the callout is read.
+        el.promptPane.classList.add('is-stale');
         break;
 
       case 'staleCleared':
         el.stale.hidden = true;
         el.stale.textContent = '';
+        el.promptPane.classList.remove('is-stale');
         break;
 
       case 'view':

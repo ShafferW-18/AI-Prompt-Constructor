@@ -344,6 +344,17 @@ export class PromptPanel {
     <p id="blurb" class="blurb"></p>
   </section>
 
+  <!-- A 43s median wait gets a real affordance, not a changing button label. Every
+       step shown is a phase the host actually reports (FR-019, FR-021). -->
+  <section id="progress" class="progress" hidden>
+    <div class="progress-rail"><div id="progressFill" class="progress-fill"></div></div>
+    <div class="progress-row">
+      <span id="progressPhase" class="progress-phase" role="status" aria-live="polite"></span>
+      <span id="progressTime" class="progress-time"></span>
+    </div>
+    <ol id="steps" class="steps"></ol>
+  </section>
+
   <!-- Announced politely rather than silently swapped, so a screen reader hears
        both completion and failure (FR-026). -->
   <div id="message" class="message" role="status" aria-live="polite" hidden></div>

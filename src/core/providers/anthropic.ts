@@ -5,9 +5,12 @@
  * planned MCP and CLI adapters get it for free (Constitution I).
  *
  * Verified against @anthropic-ai/sdk 0.115.0:
- *   output_config.effort : 'low' | 'medium' | 'high' | 'xhigh' | 'max'
  *   output_config.format : { type: 'json_schema', schema }
  *   response.stop_details: RefusalStopDetails | null
+ *
+ * Structured outputs are supported across the current Opus, Sonnet, and Haiku
+ * lines, which is what lets the cheapest tier serve this task — the compiler only
+ * ever asks a model to fill a fixed nine-field schema.
  */
 
 import Anthropic from '@anthropic-ai/sdk';
@@ -19,12 +22,27 @@ import type {
   ProviderCapabilities,
 } from './types.js';
 
-export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-
+/**
+ * No reasoning-effort option, deliberately.
+ *
+ * `output_config.effort` is Anthropic-specific — the editor's models have no
+ * equivalent and a local CLI takes none — so exposing it as a setting made a
+ * vendor knob look like a general one, in a project whose whole premise is that
+ * any backend works.
+ *
+ * Omitting it is also the only reason the cheap tiers work at all: effort is
+ * rejected outright by Haiku 4.5 and Sonnet 4.5, which predate it, so a request
+ * carrying it fails with HTTP 400 on exactly the models someone picks to stop
+ * burning tokens. Not sending it needs no per-model compatibility table and
+ * cannot drift as models come and go.
+ *
+ * Cost is controlled by model choice instead, which is the larger lever (Haiku is
+ * five times cheaper than Opus per token in both directions) and is a concept
+ * every backend shares.
+ */
 export interface AnthropicProviderOptions {
   apiKey: string;
   model: string;
-  effort: Effort;
 }
 
 /** Translate an SDK failure into a cause the user can act on (SC-006). */
@@ -81,12 +99,10 @@ export class AnthropicProvider implements LlmProvider {
 
   private readonly client: Anthropic;
   private readonly model: string;
-  private readonly effort: Effort;
 
   constructor(options: AnthropicProviderOptions) {
     this.client = new Anthropic({ apiKey: options.apiKey });
     this.model = options.model;
-    this.effort = options.effort;
   }
 
   async complete(req: CompletionRequest): Promise<CompletionResult> {
@@ -105,17 +121,18 @@ export class AnthropicProvider implements LlmProvider {
             },
           ],
           messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
-          output_config: {
-            effort: this.effort,
-            ...(req.jsonSchema
-              ? {
+          // output_config carries the schema and nothing else. No effort: see the
+          // note on AnthropicProviderOptions.
+          ...(req.jsonSchema
+            ? {
+                output_config: {
                   format: {
                     type: 'json_schema' as const,
                     schema: req.jsonSchema.schema as Record<string, unknown>,
                   },
-                }
-              : {}),
-          },
+                },
+              }
+            : {}),
           // temperature / top_p / top_k are deliberately absent: the default
           // model rejects them with HTTP 400.
         },

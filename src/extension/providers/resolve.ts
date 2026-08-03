@@ -6,10 +6,10 @@ import { LocalCliProvider } from '../../core/providers/localCli.js';
 import { CompileError } from '../../core/providers/types.js';
 import type { CompileRemedy, LlmProvider } from '../../core/providers/types.js';
 import {
-  anthropicEffort,
   anthropicModel,
   copilotFamily,
   localCliCustom,
+  localCliModel,
   localCliPath,
   localCliPreset,
   providerPreference,
@@ -69,7 +69,13 @@ function tryLocalCli(allowOtherPresets: boolean): Attempt {
   );
 
   if (resolved.path) {
-    return { provider: new LocalCliProvider({ preset: selected, executable: resolved.path }) };
+    return {
+      provider: new LocalCliProvider({
+        preset: selected,
+        executable: resolved.path,
+        model: localCliModel(),
+      }),
+    };
   }
 
   if (!allowOtherPresets) {
@@ -92,7 +98,13 @@ function tryLocalCli(allowOtherPresets: boolean): Attempt {
 
   if (found?.path) {
     log(`local-cli: ${selected.id} missing, falling back to ${found.preset.id}`);
-    return { provider: new LocalCliProvider({ preset: found.preset, executable: found.path }) };
+    return {
+      provider: new LocalCliProvider({
+        preset: found.preset,
+        executable: found.path,
+        model: localCliModel(),
+      }),
+    };
   }
 
   const tried = [selected, ...attempts.map((a) => a.preset)]
@@ -156,7 +168,6 @@ async function tryAnthropic(context: vscode.ExtensionContext): Promise<Attempt> 
     provider: new AnthropicProvider({
       apiKey,
       model: anthropicModel(),
-      effort: anthropicEffort(),
     }),
   };
 }

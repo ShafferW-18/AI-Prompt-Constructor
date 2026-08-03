@@ -208,3 +208,56 @@ describe('LocalCliProvider — SC-004: no orphaned processes', () => {
     expect(alive(grandchild), 'grandchild survived cancellation — orphan leak').toBe(false);
   }, 30_000);
 });
+
+/**
+ * The model flag has to survive the arg-building path.
+ *
+ * Declaring `modelFlag` on a preset is worth nothing if the argument is dropped
+ * before `spawn`, and that failure is invisible: the compile still succeeds, just
+ * on whatever model the tool would have picked anyway — which is the expensive
+ * one. The `echo-argv` fake reports its own argv so this is checkable.
+ */
+describe('local CLI model selection', () => {
+  async function argvFor(options: { model?: string; modelFlag?: string; delivery?: 'stdin' | 'argv' }) {
+    const preset = fakePreset('echo-argv', {
+      args: ['-p'],
+      ...(options.modelFlag === undefined ? {} : { modelFlag: options.modelFlag }),
+      promptDelivery: options.delivery ?? 'stdin',
+    });
+    const provider = new LocalCliProvider({
+      preset,
+      executable: fakePath('echo-argv'),
+      ...(options.model === undefined ? {} : { model: options.model }),
+    });
+    const result = await provider.complete({
+      system: 'sys',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    return JSON.parse(result.text).sections[0].directives[0] as string;
+  }
+
+  it('passes the flag and value when both are present', async () => {
+    expect(await argvFor({ modelFlag: '--model', model: 'haiku' })).toBe('-p|--model|haiku');
+  });
+
+  it('sends nothing extra when no model is configured', async () => {
+    // The zero-config path must be unchanged: an unset model means the tool picks,
+    // exactly as before this option existed.
+    expect(await argvFor({ modelFlag: '--model' })).toBe('-p||');
+    expect(await argvFor({ modelFlag: '--model', model: '' })).toBe('-p||');
+    expect(await argvFor({ modelFlag: '--model', model: '   ' })).toBe('-p||');
+  });
+
+  it('sends nothing when the tool has no model flag', async () => {
+    // A tool with no model option must not be handed an argument it would reject.
+    expect(await argvFor({ model: 'haiku' })).toBe('-p||');
+  });
+
+  it('puts the flag before the prompt when delivery is argv', async () => {
+    // opencode takes the message positionally, so the flag must precede it —
+    // otherwise the model name would be read as part of the prompt.
+    expect(
+      await argvFor({ modelFlag: '--model', model: 'haiku', delivery: 'argv' }),
+    ).toBe('-p|--model|haiku');
+  });
+});

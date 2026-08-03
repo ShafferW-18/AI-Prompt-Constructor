@@ -90,25 +90,13 @@
         },
         "promptConstructor.anthropic.model": {
           "type": "string",
-          "default": "claude-opus-5",
+          "default": "claude-sonnet-5",
           "examples": [
-            "claude-opus-5",
             "claude-sonnet-5",
-            "claude-haiku-4-5"
+            "claude-haiku-4-5",
+            "claude-opus-5"
           ],
-          "description": "Anthropic model ID used when the Anthropic provider is active."
-        },
-        "promptConstructor.anthropic.effort": {
-          "type": "string",
-          "enum": [
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
-          "default": "medium",
-          "markdownDescription": "Reasoning effort for the Anthropic provider. Defaults to `medium` because this is an interactive tool and higher effort noticeably increases latency. Raise it if compiled prompts feel shallow."
+          "markdownDescription": "Model used when the Anthropic backend is active.\n\nDefaults to a mid-tier model on purpose: compiling a prompt fills a fixed nine-field schema, which is structured extraction rather than deep reasoning, so the most capable tier is hard to justify as a default when it costs several times more per token. Drop to `claude-haiku-4-5` for the cheapest compiles, or raise to `claude-opus-5` if compiled prompts feel shallow.\n\nThis setting applies **only** to the Anthropic backend. It has no effect when a local CLI or your editor's own models are compiling."
         },
         "promptConstructor.copilot.family": {
           "type": "string",
@@ -173,6 +161,15 @@
           "minimum": 0,
           "maximum": 100000,
           "markdownDescription": "Maximum number of workspace files to scan when building repository context.\n\nThis bounds scan **accuracy**, not prompt size — only aggregates (language counts, directories, entry points) are sent, never the file list, so the context stays roughly the same size regardless. Scanning is cheap: measured at ~25ms for 1,500 files. Set to `0` to disable grounding entirely."
+        },
+        "promptConstructor.localCli.model": {
+          "type": "string",
+          "default": "",
+          "examples": [
+            "sonnet",
+            "haiku"
+          ],
+          "markdownDescription": "Model to ask the local CLI for, passed as that tool's model flag. Leave empty to use whatever the tool would pick on its own.\n\nWorth setting: compiling a prompt fills a fixed nine-field schema, and an agentic CLI left to its own default will generally reach for its most capable model. `sonnet` is a good balance; `haiku` is cheapest.\n\nOnly `claude-code` is verified to accept `--model` — the other presets carry the flag from documentation, not measurement."
         }
       }
     }

@@ -31,6 +31,14 @@ export interface LocalCliProviderOptions {
   preset: CliPreset;
   /** Absolute, already-resolved executable path. Resolution is the caller's job. */
   executable: string;
+  /**
+   * Model to ask the tool for. Empty or absent means the tool's own default.
+   *
+   * Only used when the preset declares a `modelFlag`, so a tool with no model
+   * option silently ignores it rather than being handed an argument it would
+   * reject.
+   */
+  model?: string;
 }
 
 /**
@@ -86,10 +94,12 @@ export class LocalCliProvider implements LlmProvider {
 
   private readonly preset: CliPreset;
   private readonly executable: string;
+  private readonly model: string | undefined;
 
   constructor(options: LocalCliProviderOptions) {
     this.preset = options.preset;
     this.executable = options.executable;
+    this.model = options.model;
     // "CLI" suffix so the status line does not read "Claude Code · Claude Code"
     // when the compile target happens to share the tool's name.
     this.label = `${options.preset.label} CLI`;
@@ -103,10 +113,17 @@ export class LocalCliProvider implements LlmProvider {
   async complete(req: CompletionRequest): Promise<CompletionResult> {
     const prompt = [req.system, ...req.messages.map((m) => m.content)].join('\n\n');
 
+    // Model selection, when the tool supports it and one is configured. Empty
+    // means "use whatever the tool would have used", which keeps the zero-config
+    // path unchanged.
+    const model = this.model?.trim() ?? '';
+    const modelArgs =
+      model !== '' && this.preset.modelFlag ? [this.preset.modelFlag, model] : [];
+
     const args =
       this.preset.promptDelivery === 'argv'
-        ? [...this.preset.args, prompt]
-        : [...this.preset.args];
+        ? [...this.preset.args, ...modelArgs, prompt]
+        : [...this.preset.args, ...modelArgs];
 
     return new Promise<CompletionResult>((resolve, reject) => {
       let child: ChildProcess;

@@ -20,6 +20,20 @@ export interface CliPreset {
   command: string;
   /** Fixed arguments, before any prompt argument. */
   args: string[];
+  /**
+   * Flag this tool uses to pick a model, if it has one.
+   *
+   * Data, not control flow: the spawn path appends `[modelFlag, model]` when both
+   * a flag and a configured model exist and does not care which tool it is
+   * (Constitution II). Supporting a tool with a differently-named flag is a row
+   * here and nothing else.
+   *
+   * Matters because compiling a prompt fills a fixed nine-field schema, and an
+   * agentic CLI left to its own default will reach for its most capable model to
+   * do it. Without a way to say "use the cheap one", the CLI backend has no cost
+   * control at all.
+   */
+  modelFlag?: string;
   promptDelivery: PromptDelivery;
   /**
    * Matched against stderr to tell "not signed in" from a generic failure.
@@ -48,8 +62,12 @@ export const CLI_PRESETS: readonly CliPreset[] = [
     label: 'Claude Code',
     command: 'claude',
     args: ['-p'],
+    modelFlag: '--model',
     promptDelivery: 'stdin',
     // Measured: `echo "..." | claude -p` returns the answer on stdout, exit 0.
+    // `--model` measured present via `claude --help` (2026-08-03); it documents
+    // aliases for the latest model of a tier — `sonnet`, `opus` — as well as full
+    // model names, so `sonnet` is a stable value to configure.
     authFailurePatterns: [/not logged in/i, /please run.*login/i, /unauthenticated/i],
     signInHint: 'claude',
     verified: true,
@@ -59,6 +77,8 @@ export const CLI_PRESETS: readonly CliPreset[] = [
     label: 'Codex',
     command: 'codex',
     args: ['exec'],
+    // Unverified, like the rest of this preset — see `verified` below.
+    modelFlag: '--model',
     promptDelivery: 'stdin',
     authFailurePatterns: [/not logged in/i, /sign in/i, /unauthorized/i],
     signInHint: 'codex login',
@@ -69,6 +89,8 @@ export const CLI_PRESETS: readonly CliPreset[] = [
     label: 'opencode',
     command: 'opencode',
     args: ['run'],
+    // Unverified, like the rest of this preset — see `verified` below.
+    modelFlag: '--model',
     // `opencode run [message..]` takes the message as positional arguments.
     // Carries the argv length limitation FR-005 warns about; acceptable
     // because it is the tool's documented interface, not our choice.
@@ -115,6 +137,9 @@ export function resolveCliPreset(
       label: `Custom (${command})`,
       command,
       args: custom?.args ?? [],
+      // A user-specified tool gets the conventional flag. If theirs differs, they
+      // can put the whole thing in `args` instead.
+      modelFlag: '--model',
       promptDelivery: 'stdin',
       authFailurePatterns: [/not logged in/i, /unauthorized/i, /authenticate/i],
       signInHint: command,

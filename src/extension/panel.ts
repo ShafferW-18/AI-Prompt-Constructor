@@ -273,8 +273,14 @@ export class PromptPanel {
           targetId: preset.id,
           providerLabel: provider.label,
           modelId: output.modelId,
+          // Spelled out rather than abbreviated: a truncated scan means the
+          // language mix in the prompt may be skewed, which is worth more than
+          // one grey word (feature 002 undercounted a repo's primary language
+          // by 75% at a lower cap).
           groundedNote: repo
-            ? ` · grounded (${repo.totalFilesScanned} files${repo.truncated ? ', truncated' : ''})`
+            ? ` · ${repo.totalFilesScanned.toLocaleString('en-US')} files scanned${
+                repo.truncated ? ' (truncated — raise grounding.maxFiles)' : ''
+              }`
             : '',
         },
       });
@@ -330,8 +336,8 @@ export class PromptPanel {
     <textarea id="intent" rows="4" placeholder="e.g. explain this codebase to a new team member"></textarea>
 
     <div class="controls">
-      <label class="inline" for="target">Target</label>
-      <select id="target"></select>
+      <label class="inline" for="target">Paste into</label>
+      <select id="target" title="Where this prompt is going. This is not the model that compiles it — that is promptConstructor.provider."></select>
       <label class="inline checkbox" title="Let the compiled prompt cite real paths from this workspace.">
         <input type="checkbox" id="grounding"> Use workspace context
       </label>

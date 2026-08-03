@@ -71,6 +71,12 @@ answer.
 > or any equivalent. That prohibition is a project principle and is enforced by
 > a test, not by convention.
 
+**Which model does the compiling?** Left alone, an agentic CLI reaches for its
+most capable model. Compiling a prompt fills a fixed nine-field schema, so that is
+usually more than the job needs — set `promptConstructor.localCli.model` to
+`sonnet` or `haiku` to spend less. The hosted backend defaults to a mid-tier model
+for the same reason.
+
 **Trade-off**: a CLI compile takes roughly twice as long as a hosted one —
 median ~43s versus ~15–20s — because it starts a whole agent process per
 compile. The panel shows an elapsed counter and names the active backend, so
@@ -98,6 +104,12 @@ never written to settings, workspace state, logs, or any file.
 silently substituting another — otherwise you could not tell which one answered.
 
 ## Use
+
+> **The target picker is a destination, not a model picker.** It says where the
+> prompt is going, which changes what the prompt says and how it reads. Which
+> model *compiles* it is `promptConstructor.provider` — see [Getting a
+> model](#getting-a-model). The status line spells both out: "For Copilot Chat ·
+> via Claude Code CLI" means compiled by Claude Code, for pasting into Copilot.
 
 | Action | How |
 |---|---|
@@ -198,8 +210,8 @@ logic.
 | `promptConstructor.localCli.path` | *(empty)* | Absolute path override, if detection fails |
 | `promptConstructor.localCli.command` | *(empty)* | Executable when preset is `custom` |
 | `promptConstructor.localCli.args` | `[]` | Arguments when preset is `custom` |
-| `promptConstructor.anthropic.model` | `claude-opus-5` | Model for the Anthropic backend |
-| `promptConstructor.anthropic.effort` | `medium` | Reasoning effort. `medium` because this is interactive; raise it if output feels shallow |
+| `promptConstructor.anthropic.model` | `claude-sonnet-5` | Model for the Anthropic backend. Drop to `claude-haiku-4-5` for cheaper compiles |
+| `promptConstructor.localCli.model` | *(empty)* | Model to ask the local CLI for, e.g. `sonnet`. Empty lets the tool pick |
 | `promptConstructor.copilot.family` | *(empty)* | Pin a Copilot model family. Empty auto-selects |
 | `promptConstructor.defaultTarget` | `claude-code` | Preset selected on open |
 | `promptConstructor.timeoutSeconds` | `120` | Give up after this long. `0` disables |

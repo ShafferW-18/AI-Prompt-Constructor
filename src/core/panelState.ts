@@ -159,12 +159,15 @@ export type OutboundMessage =
       display: DisplayDocument;
       spec: PromptSpec;
       status: string;
+      /** Hover detail: target axes, backend, and full model identifier. */
+      statusDetail: string;
     }
   | {
       type: 'rerendered';
       markdown: string;
       display: DisplayDocument;
       status: string;
+      statusDetail: string;
       targetId: string;
     }
   | { type: 'stale'; reason: StaleReason; detail: string }
@@ -240,10 +243,49 @@ function render(spec: PromptSpec, target: Target): { markdown: string; display: 
   };
 }
 
+/**
+ * Shorten a model identifier for inline display.
+ *
+ * A hosted backend reports something like `claude-sonnet-5`, which is exactly
+ * what belongs inline. The local CLI backend reports its resolved binary path,
+ * which is genuinely useful — but inline it reads as noise and pushed the status
+ * line past the point of being scannable. The full value goes in the tooltip.
+ */
+function displayModel(modelId: string): string {
+  const slash = modelId.lastIndexOf('/');
+  return slash === -1 ? modelId : modelId.slice(slash + 1);
+}
+
+/**
+ * The status line, with each fact labelled.
+ *
+ * Previously this joined four unlike facts with identical separators — target,
+ * backend, model, grounding — which made a destination read as a backend and
+ * invited the reasonable conclusion that the target dropdown selected which AI
+ * compiled the prompt. "For X · via Y" makes the two axes unmistakable: X is
+ * where the prompt is going, Y is what produced it.
+ */
 function statusFor(state: PanelState, retained: RetainedPrompt): string {
   const preset = resolvePreset(state.targetId);
-  const base = `${preset.label} · ${retained.providerLabel} · ${retained.modelId}`;
-  return `${base}${retained.groundedNote}`;
+  const model = displayModel(retained.modelId);
+  const via = model === retained.providerLabel ? retained.providerLabel : `${retained.providerLabel} (${model})`;
+  return `For ${preset.label} · via ${via}${retained.groundedNote}`;
+}
+
+/**
+ * Hover detail: the parts too long to sit inline, spelled out.
+ *
+ * Exists so shortening the model identifier above loses nothing — the resolved
+ * binary path is the single most useful piece of evidence when someone is
+ * working out which of three backends actually answered.
+ */
+function statusDetailFor(state: PanelState, retained: RetainedPrompt): string {
+  const preset = resolvePreset(state.targetId);
+  return [
+    `Compiled for ${preset.label} (${preset.target.surface} · ${preset.target.dialect})`,
+    `Compiled by ${retained.providerLabel}`,
+    `Model: ${retained.modelId}`,
+  ].join('\n');
 }
 
 function noChange(state: PanelState): PanelTransition {
@@ -283,6 +325,7 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
           display: state.retained.display,
           spec: state.retained.spec,
           status: statusFor(state, state.retained),
+          statusDetail: statusDetailFor(state, state.retained),
         });
         if (state.stale !== undefined) {
           outbound.push({
@@ -454,6 +497,7 @@ function retain(state: PanelState, outcome: CompileOutcome): PanelTransition {
         display,
         spec: outcome.spec,
         status: statusFor({ ...next, targetId: outcome.targetId }, retained),
+        statusDetail: statusDetailFor({ ...next, targetId: outcome.targetId }, retained),
       },
       { type: 'staleCleared' },
     ],
@@ -501,6 +545,7 @@ function withFreshness(state: PanelState): PanelTransition {
           markdown: retained.markdown,
           display: retained.display,
           status: statusFor(next, retained),
+          statusDetail: statusDetailFor(next, retained),
           targetId: next.targetId,
         },
         { type: 'staleCleared' },
@@ -525,6 +570,7 @@ function withFreshness(state: PanelState): PanelTransition {
         markdown,
         display,
         status: statusFor(next, next.retained!),
+        statusDetail: statusDetailFor(next, next.retained!),
         targetId: next.targetId,
       },
       { type: 'staleCleared' },
@@ -577,6 +623,7 @@ function applyEdit(state: PanelState, candidate: unknown): PanelTransition {
         markdown,
         display,
         status: statusFor(next, next.retained!),
+        statusDetail: statusDetailFor(next, next.retained!),
         targetId: next.targetId,
       },
     ],

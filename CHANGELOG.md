@@ -55,6 +55,37 @@ backend. Switching target is free where it can be, and honest where it cannot.
 - Validation colours no longer fall back to a hardcoded red and blue, so the
   panel introduces no colour of its own in any theme. Enforced by a test.
 
+### Changed — model defaults and cost
+
+- **The Anthropic backend now defaults to a mid-tier model** (`claude-sonnet-5`)
+  rather than the most capable one. Compiling a prompt fills a fixed nine-field
+  schema — structured extraction, not deep reasoning — so the top tier was hard to
+  justify as a default at several times the per-token cost. Raise it if compiled
+  prompts feel shallow; drop to `claude-haiku-4-5` for the cheapest compiles.
+- **The local CLI can be told which model to use**, via
+  `promptConstructor.localCli.model`. Previously the CLI backend had no cost
+  control at all: `claude -p` with no model flag uses whatever the tool would pick,
+  which is generally its most capable option. Empty keeps the old behaviour.
+- **Removed `promptConstructor.anthropic.effort`.** It was an Anthropic-only knob
+  presented as a general setting, in a tool whose premise is that any backend
+  works — the editor's models have no equivalent and a CLI takes none. Removing it
+  also fixed a latent failure: reasoning effort is rejected outright by Haiku 4.5
+  and Sonnet 4.5, so a request carrying it returned HTTP 400 on exactly the models
+  someone picks to spend less. Not sending it needs no per-model compatibility
+  table and cannot drift as models come and go.
+
+### Fixed — the status line said two things at once
+
+- **The target picker is relabelled "Paste into"**, and the status line now reads
+  `For Copilot Chat · via Claude Code CLI · 5,000 files scanned`. Four unlike facts
+  were previously joined by identical separators with no labels, which made a
+  destination read as a backend and invited the reasonable conclusion that the
+  picker chose which AI compiled the prompt. The full model identifier and both
+  target axes moved to a tooltip.
+- **A truncated workspace scan says what to do about it.** It previously read
+  `(truncated)` in grey; a truncated scan can skew the language mix in the prompt,
+  which is worth more than one word.
+
 ### Internal
 
 - Two build gates in the spirit of the existing constitution tests: one fails on

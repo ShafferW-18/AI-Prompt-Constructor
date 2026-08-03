@@ -1,5 +1,4 @@
 import * as vscode from 'vscode';
-import type { Effort } from '../core/providers/anthropic.js';
 
 /** Typed access to the `promptConstructor.*` settings. */
 
@@ -26,15 +25,25 @@ export function providerPreference(): ProviderPreference {
     : 'auto';
 }
 
+/**
+ * The model the Anthropic backend uses.
+ *
+ * Defaults to a mid-tier model rather than the most capable one. Compiling a
+ * prompt means filling a fixed nine-field schema — it is a structured-extraction
+ * task, not a reasoning one — so the top tier is hard to justify as a default when
+ * it costs several times more per token. Anyone who finds compiled prompts shallow
+ * can raise it; anyone who wants it cheaper still can drop to Haiku.
+ */
+const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5';
+
 export function anthropicModel(): string {
-  const value = config().get<string>('anthropic.model', 'claude-opus-5').trim();
-  return value === '' ? 'claude-opus-5' : value;
+  const value = config().get<string>('anthropic.model', DEFAULT_ANTHROPIC_MODEL).trim();
+  return value === '' ? DEFAULT_ANTHROPIC_MODEL : value;
 }
 
-export function anthropicEffort(): Effort {
-  const value = config().get<string>('anthropic.effort', 'medium');
-  const allowed: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
-  return (allowed.includes(value) ? value : 'medium') as Effort;
+/** Empty means "let the tool pick", which keeps the zero-config path unchanged. */
+export function localCliModel(): string {
+  return config().get<string>('localCli.model', '').trim();
 }
 
 /** Empty string means "auto-select whatever the editor offers". */

@@ -164,6 +164,9 @@
 
   function showResult(msg) {
     el.status.textContent = msg.status;
+    // The full model identifier and both target axes live here rather than
+    // inline, so the status line stays scannable without losing the evidence.
+    if (msg.statusDetail) el.status.title = msg.statusDetail;
     // The source view holds the exact renderer output. Copy uses the retained
     // string in the extension host, so the two can never disagree.
     el.output.textContent = msg.markdown;

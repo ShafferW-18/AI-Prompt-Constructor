@@ -1,0 +1,10 @@
+#!/bin/sh
+# Reports its first three arguments, pipe-separated, as a valid PromptSpec, so a
+# test can assert the model flag reached the spawned process.
+#
+# Only the first three: with `argv` prompt delivery the prompt itself becomes a
+# trailing argument, and echoing a multi-line meta-prompt into a JSON string
+# produces invalid JSON. The flag always precedes the prompt, so the leading args
+# are the whole question.
+cat > /dev/null
+printf '{"title":"T","role":"You are a test.","task":"Do the thing.","objective":"Because.","context":[],"sections":[{"heading":"argv","directives":["%s|%s|%s"]}],"outputFormat":{"medium":"Markdown","structure":[],"tone":""},"constraints":[],"notes":[]}' "$1" "$2" "$3"

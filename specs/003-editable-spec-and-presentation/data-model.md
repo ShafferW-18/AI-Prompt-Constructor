@@ -162,6 +162,44 @@ from the wrong baseline.
 flag, so an edit that is typed and then undone correctly stops counting as an
 edit — and does not trigger FR-008's warning.
 
+## `PanelEffect` and the reducer
+
+Panel state transitions are a pure function; anything requiring the editor is
+returned as data for the adapter to perform (research D15).
+
+```ts
+export type PanelEffect =
+  /** Ask the operator before edited work is replaced (FR-008). */
+  | { kind: 'confirm-replace' }
+  /** Place text on the clipboard. Always the retained markdown. */
+  | { kind: 'copy'; text: string }
+  | { kind: 'show-log' }
+  | { kind: 'prompt-for-key' }
+  | { kind: 'show-collected-context' };
+
+export interface PanelTransition {
+  state: PanelState;
+  outbound: OutboundMessage[];
+  effects: PanelEffect[];
+}
+
+export function reduce(state: PanelState, message: InboundMessage): PanelTransition;
+```
+
+`PanelState` holds the `RetainedPrompt` above (undefined before the first
+compile), the current intent, the current target id, and the current view.
+
+Effects are **returned, not performed**. A reducer that called
+`vscode.window.showWarningMessage` directly would import `vscode` into
+`src/core/` and fail Principle I unconditionally. Returning
+`{ kind: 'confirm-replace' }` keeps the decision testable and leaves the dialog to
+the adapter.
+
+The confirmation flow is therefore two transitions rather than an `await`: the
+reducer emits `confirm-replace`, the adapter asks, and the answer arrives back as
+an inbound message. More ceremony than an inline dialog, and the reason the
+warning can be tested at all.
+
 ## Changes to existing types
 
 ### `CompileError` — one optional field

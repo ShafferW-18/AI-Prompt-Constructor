@@ -64,9 +64,9 @@ crossing the webview boundary is revalidated (Principle III, FR-005). Staleness
 derives from surface and dialect, never from a preset id (Principle II, FR-014).
 Rendered dialect output must stay byte-identical (SC-011).
 
-**Scale/Scope**: 3 new core modules, 3 modified core modules, 1 modified
-extension module, `media/` substantially rewritten, 5 new test files of which 2
-are build gates.
+**Scale/Scope**: 4 new core modules, 3 modified core modules, 1 extension module
+reduced to an adapter, `media/` substantially rewritten, 6 new test files of which
+2 are build gates.
 
 ## Constitution Check
 
@@ -131,6 +131,7 @@ specs/003-editable-spec-and-presentation/
 ```text
 src/
 ├── core/
+│   ├── panelState.ts          # NEW  pure reducer: (msg, state) -> state, out, fx
 │   ├── staleness.ts           # NEW  freshness from surface/dialect + intent
 │   ├── display.ts             # NEW  rendered markdown -> display blocks
 │   ├── stageLabel.ts          # NEW  panel stage -> operator-facing label
@@ -139,7 +140,7 @@ src/
 │   └── providers/types.ts     # MOD  CompileError gains an optional `field`
 │
 ├── extension/
-│   ├── panel.ts               # MOD  retain spec, re-render, stages, staleness
+│   ├── panel.ts               # MOD  reduced to an adapter: vscode effects only
 │   └── log.ts                 # unchanged
 │
 media/
@@ -147,6 +148,7 @@ media/
 └── panel.js                   # MOD  spec editor, block rendering, progress
 
 test/
+├── panelState.test.ts         # NEW  protocol, incl. hostile editSpec payloads
 ├── staleness.test.ts          # NEW  all 28 preset pairs; SC-003 directly
 ├── display.test.ts            # NEW  block parsing, inert text, round trip
 ├── stageLabel.test.ts         # NEW  exhaustive over the panel stage union

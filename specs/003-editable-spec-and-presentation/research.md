@@ -454,6 +454,51 @@ see why.
 
 ---
 
+## D15. Panel state is a pure reducer in the core; the adapter performs effects
+
+**Decision**: The panel's state and protocol logic move into a pure core module: a
+function of `(inbound message, current state)` returning `(new state, outbound
+messages, effects)`. `src/extension/panel.ts` becomes thin glue that owns the
+`vscode` calls — clipboard, modal dialog, document opening — and nothing else.
+
+**Verified**: `vitest.config.mts` includes only `test/**/*.test.ts` and runs in a
+node environment. `src/extension/**` imports `vscode`, which does not exist there,
+so **no logic placed in `panel.ts` can be unit tested at all** — which is why the
+existing 335-line adapter has no test file.
+
+**Rationale**: This feature adds substantially more state to the panel than it has
+today: a retained specification, the specification as compiled, the target compiled
+against versus rendered for, and a validity history so the last good rendering
+survives a bad edit. Left in `panel.ts`, all of it would be permanently untestable,
+and Principle VI names schema validation and target resolution as things that must
+be unit testable.
+
+Splitting on the effect boundary makes the interesting half testable and leaves the
+untestable half trivial. It also gives the protocol contract's "Test doubles"
+section something real to stand on: the suite drives the reducer with plain
+objects, including hostile `editSpec` payloads a real webview would never send.
+
+Effects are returned as data rather than performed, so "warn before replacing
+edited work" (FR-008) is a `confirm-replace` value the test can assert on and the
+adapter turns into a modal. A reducer that called `showWarningMessage` directly
+would drag `vscode` back into the core and fail Principle I.
+
+**Consequence for the plan**: adds `src/core/panelState.ts` and
+`test/panelState.test.ts`, and reduces `src/extension/panel.ts` to an adapter.
+Recorded here rather than appearing unexplained in `tasks.md`.
+
+**Alternatives considered**:
+- *Leave the logic in `panel.ts`* — the status quo, and it would make the largest
+  new body of logic in the feature untestable, against Principle VI.
+- *Test `panel.ts` with a mocked `vscode` module* — possible via aliasing, and it
+  buys the ability to test glue while leaving the logic entangled with it. The
+  split is better value and needs no test infrastructure.
+- *Put the reducer in `src/extension/`* — no `vscode` import needed there in
+  principle, but it would sit in the directory the suite excludes by convention,
+  and a future MCP or CLI adapter could not reuse it.
+
+---
+
 ## Resolved unknowns summary
 
 | Field | Resolution | Source |
@@ -472,3 +517,4 @@ see why.
 | Edit cadence | debounce text, apply structure immediately | D12 |
 | Editor markup | hand-written, not generated | D13 |
 | Edit protocol | whole candidate spec, no delta | D14 |
+| Panel state | pure reducer in core; adapter does effects | D15, **verified** |

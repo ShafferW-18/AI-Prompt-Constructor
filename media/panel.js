@@ -42,6 +42,10 @@
     promptPane: document.querySelector('.pane-prompt'),
     emptyState: document.getElementById('empty-state'),
     example: document.getElementById('example'),
+    backend: document.getElementById('backend'),
+    chooseBackend: document.getElementById('chooseBackend'),
+    chooseModel: document.getElementById('chooseModel'),
+    openSettings: document.getElementById('openSettings'),
     progress: document.getElementById('progress'),
     progressFill: document.getElementById('progressFill'),
     progressPhase: document.getElementById('progressPhase'),
@@ -152,6 +156,43 @@
       appendSpans(p, block.spans);
       target.appendChild(p);
     });
+  }
+
+  /**
+   * Render what will compile next.
+   *
+   * Three states, and the difference matters: resolving is not the same as
+   * unavailable, and unavailable must say what was tried rather than go blank.
+   */
+  function showBackend(state) {
+    el.backend.classList.remove('backend-unavailable');
+    el.chooseModel.hidden = true;
+
+    if (!state || state.kind === 'resolving') {
+      el.backend.textContent = 'Checking…';
+      el.backend.title = '';
+      return;
+    }
+
+    if (state.kind === 'unavailable') {
+      el.backend.textContent = 'Nothing available';
+      el.backend.classList.add('backend-unavailable');
+      el.backend.title =
+        'Tried: ' + (state.tried || []).join(', ') + '\n\n' + (state.message || '');
+      return;
+    }
+
+    const d = state.display;
+    // A model of undefined means the backend defers to the tool's own choice, which
+    // is a real answer and must not read as blank.
+    el.backend.textContent = d.model ? d.label + ' · ' + d.model : d.label;
+    el.backend.title =
+      (d.resolvedAutomatically
+        ? 'Resolved automatically — the first available backend in preference order.'
+        : 'Forced by promptConstructor.provider.') +
+      (d.model ? '' : '\n\nNo model configured: the backend uses its own default.');
+    // Only offered when the active backend actually selects a model.
+    el.chooseModel.hidden = !d.selectsModel;
   }
 
   function applyView() {
@@ -861,6 +902,18 @@
     vscode.postMessage({ type: 'viewContext' });
   });
 
+  el.chooseBackend.addEventListener('click', function () {
+    vscode.postMessage({ type: 'chooseBackend' });
+  });
+
+  el.chooseModel.addEventListener('click', function () {
+    vscode.postMessage({ type: 'chooseModel' });
+  });
+
+  el.openSettings.addEventListener('click', function () {
+    vscode.postMessage({ type: 'openSettings' });
+  });
+
   el.example.insertBefore(icon('spark'), el.example.firstChild);
 
   el.example.addEventListener('click', function () {
@@ -951,6 +1004,10 @@
       case 'compiling':
         setBusy(true);
         clearMessage();
+        break;
+
+      case 'backend':
+        showBackend(msg.backend);
         break;
 
       case 'stage':

@@ -41,6 +41,17 @@ export function anthropicModel(): string {
   return value === '' ? DEFAULT_ANTHROPIC_MODEL : value;
 }
 
+/**
+ * Read any contributed setting as a string, by the key used in `settingsSurface`.
+ *
+ * Exists so the model display and picker can look a setting up from the backend table
+ * rather than branching on which backend is active (Principle II).
+ */
+export function rawSetting(key: string): string {
+  const value = config().get<unknown>(key);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 /** Empty means "let the tool pick", which keeps the zero-config path unchanged. */
 export function localCliModel(): string {
   return config().get<string>('localCli.model', '').trim();
@@ -67,10 +78,6 @@ export function localCliCustom(): { command: string; args: string[] } {
   const raw = config().get<unknown>('localCli.args', []);
   const args = Array.isArray(raw) ? raw.filter((a): a is string => typeof a === 'string') : [];
   return { command, args };
-}
-
-export function defaultTargetId(): string {
-  return config().get<string>('defaultTarget', 'claude-code');
 }
 
 export function groundingEnabled(): boolean {

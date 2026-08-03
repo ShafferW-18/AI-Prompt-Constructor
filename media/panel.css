@@ -963,3 +963,30 @@ pre {
     animation: none;
   }
 }
+
+/* ─────────────────────────────────────────────────────── what compiles ── */
+
+/* The engine, distinct from the destination above it. Both were previously
+   invisible until a compile finished — a 43s wait to learn which of three
+   backends answered (feature 004, US1). */
+.backend-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--hairline-soft);
+  flex-wrap: wrap;
+}
+
+.backend {
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  overflow-wrap: anywhere;
+}
+
+/* Attention, not alarm: nothing has failed yet — there is simply nothing to
+   compile with, which is worth knowing before pressing Compile. */
+.backend-unavailable {
+  color: var(--vscode-editorWarning-foreground, var(--vscode-foreground));
+}

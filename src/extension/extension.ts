@@ -1,8 +1,11 @@
 import * as vscode from 'vscode';
+import { modelBackendId } from '../core/panelState.js';
 import { showDetectionReport } from './diagnostics.js';
 import { disposeLog } from './log.js';
 import { PromptPanel } from './panel.js';
+import { describeBackend } from './providers/resolve.js';
 import { clearApiKey, hasApiKey, promptForApiKey } from './secrets.js';
+import { chooseBackend, chooseModel } from './settingsPicker.js';
 
 /**
  * Activation.
@@ -50,6 +53,24 @@ export function activate(context: vscode.ExtensionContext): void {
       await clearApiKey(context);
       void vscode.window.showInformationMessage('Anthropic API key removed.');
     }),
+
+    // The two decision settings, each behind the editor's own picker (004 FR-006 to
+    // FR-011). Being commands is what makes them palette-invocable, and what lets the
+    // panel reach them without owning any configuration logic itself.
+    vscode.commands.registerCommand('promptConstructor.chooseBackend', async () => {
+      await chooseBackend();
+    }),
+
+    vscode.commands.registerCommand(
+      'promptConstructor.chooseModel',
+      async (backendId?: string) => {
+        // The panel passes the backend it is displaying, so the picker edits the
+        // setting for the backend the operator can see. From the palette there is no
+        // panel to ask, so resolve it — a cache hit after the first time.
+        const active = backendId ?? modelBackendId(await describeBackend(context));
+        await chooseModel(active);
+      },
+    ),
   );
 }
 

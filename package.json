@@ -2,7 +2,7 @@
   "name": "ai-prompt-constructor",
   "displayName": "AI Prompt Constructor",
   "description": "Turn rough human intent into a fully structured, role-framed, output-specified prompt for any AI tool.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "publisher": "will-shaffer",
   "engines": {
@@ -49,6 +49,16 @@
       {
         "command": "promptConstructor.detectClis",
         "title": "Detect AI CLIs",
+        "category": "Prompt Constructor"
+      },
+      {
+        "command": "promptConstructor.chooseBackend",
+        "title": "Change Compiling Backend",
+        "category": "Prompt Constructor"
+      },
+      {
+        "command": "promptConstructor.chooseModel",
+        "title": "Change Compiling Model",
         "category": "Prompt Constructor"
       }
     ],
@@ -137,11 +147,6 @@
           },
           "default": [],
           "markdownDescription": "Arguments passed when `promptConstructor.localCli.preset` is `custom`. The prompt is written to the tool's standard input, not appended here."
-        },
-        "promptConstructor.defaultTarget": {
-          "type": "string",
-          "default": "claude-code",
-          "description": "Target preset selected when the panel opens."
         },
         "promptConstructor.timeoutSeconds": {
           "type": "number",

@@ -5,6 +5,61 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] — 2026-08-03
+
+Makes the two settings that are actually decisions visible. Twelve settings existed
+and the panel showed two of them; the two most consequential — which backend compiles
+the prompt, and which model it uses — were invisible until a compile had already
+finished. On the local CLI path that is a 43.3s median wait to learn which of three
+backends answered.
+
+### Added
+
+- **The panel says what will compile, before you compile.** A row above Compile names
+  the resolved backend and the model it would use. `auto` resolves to an actual
+  backend rather than displaying the word "auto", which describes an ordering and not
+  an outcome. When nothing can answer it says so and names what was tried — the case
+  that previously cost the full wait to discover.
+- **Change the backend or the model from the panel**, via **Change** and **Model**
+  beside that row, and from the palette as **Change Compiling Backend** and **Change
+  Compiling Model**. A model list is offered per backend, including an explicit option
+  to defer to the tool's own default; a model you configured that is not on the list
+  is kept and shown rather than overwritten.
+- **An All settings link** in the panel, opening the editor's settings filtered to
+  this extension — for the plumbing that is set once, if ever.
+- **A governance gate on the classification.** Every setting is classified as a
+  decision or as plumbing, and a test fails the build if the manifest and the
+  classification disagree, or if a decision claims a command that is not contributed.
+  Twelve settings with two surfaced is how the project arrived here; the count and the
+  classification are now both asserted.
+
+### Changed
+
+- **Configuration is written to the scope it resolves from**, not unconditionally to
+  User settings, and the effective value is read back afterwards to confirm the change
+  was felt. A change made with a Workspace or folder override in place therefore takes
+  effect; where no writable scope would be felt — a language-specific override, or a
+  workspace value with no workspace open — the change is refused with the reason
+  rather than written somewhere harmless. **A change that silently does nothing is a
+  defect, not a limitation**, and this extension runs on the remote host in a
+  Remote-SSH setup where one more scope exists to get this wrong.
+- **No settings form was added, deliberately.** The editor's own picker is used, which
+  is what makes the scope in effect nameable, and which brings keyboard operation,
+  assistive-technology support, fuzzy filtering, and palette discoverability without
+  reimplementing any of them.
+- The panel reflects a configuration change made anywhere — the settings UI, another
+  window, its own pickers — without a reload.
+
+### Removed
+
+- **`promptConstructor.defaultTarget`.** It was inert: the panel restores its
+  remembered target ahead of the configured one, so the setting had no observable
+  effect once the panel had been opened once. Two mechanisms for one decision, with
+  the documented one losing. The remembered target is now the only mechanism, falling
+  back to `claude-code` when nothing is remembered — the same value the setting
+  defaulted to, so nothing changes for a new user. Eleven settings, down from twelve,
+  with no capability lost.
+
 ## [0.3.0] — 2026-08-03
 
 Makes a compiled prompt editable. Adjusting one field now re-renders instantly

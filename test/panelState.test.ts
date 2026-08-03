@@ -7,6 +7,8 @@ import {
   reduce,
 } from '../src/core/panelState.js';
 import type {
+  BackendDisplay,
+  BackendState,
   CompileOutcome,
   InboundMessage,
   OutboundMessage,
@@ -32,7 +34,6 @@ function initial(overrides: Partial<PanelState> = {}): PanelState {
   return {
     ...createPanelState({
       presets: [{ id: 'claude-code', label: 'Claude Code', blurb: 'Agentic CLI.' }],
-      defaultTargetId: 'claude-code',
       grounding: true,
       intent: INTENT,
     }),
@@ -268,22 +269,24 @@ describe('FR-007 — edits survive the panel being hidden', () => {
     const { outbound } = run(edited, { type: 'ready' });
     const result = outbound.find((m) => m.type === 'result');
 
-    expect(types(outbound)).toEqual(['init', 'result']);
+    // `backend` joins the replay: a reloaded webview must not come back blank about
+    // what would compile next (feature 004, FR-001).
+    expect(types(outbound)).toEqual(['init', 'backend', 'result']);
     // The *edited* spec, not the compiled one — otherwise a reload would silently
     // revert the operator's work.
     expect(result?.type === 'result' && result.spec.role).toBe('Survived a reload.');
     expect(result?.type === 'result' && result.markdown).toContain('Survived a reload.');
   });
 
-  it('sends only init when nothing has been compiled', () => {
-    expect(types(run(initial(), { type: 'ready' }).outbound)).toEqual(['init']);
+  it('sends init and the backend when nothing has been compiled', () => {
+    expect(types(run(initial(), { type: 'ready' }).outbound)).toEqual(['init', 'backend']);
   });
 
   it('replays staleness too, so a reload does not hide a mismatch', () => {
     const stale = run(compiled(), { type: 'retarget', targetId: 'claude-ai' }).state;
     const { outbound } = run(stale, { type: 'ready' });
 
-    expect(types(outbound)).toEqual(['init', 'result', 'stale']);
+    expect(types(outbound)).toEqual(['init', 'backend', 'result', 'stale']);
   });
 
   it('does not lose the dirty flag across a ready replay', () => {
@@ -681,5 +684,202 @@ describe('purity', () => {
     const b = reduce(state, { type: 'retarget', targetId: 'codex' });
 
     expect(b).toEqual(a);
+  });
+});
+
+/**
+ * FR-001 to FR-005 — what would compile, before it does.
+ *
+ * The reducer's job here is small but the distinctions are the whole point:
+ * "resolving" is not "unavailable", "defers to the tool" is not "no model", and the
+ * pre-compile display must not contradict the post-compile status line.
+ */
+describe('FR-001 to FR-005 — the backend display', () => {
+  function ready(over: Partial<BackendDisplay> = {}): BackendState {
+    return {
+      kind: 'ready',
+      display: {
+        backendId: 'local-cli',
+        label: 'Claude Code CLI',
+        model: 'sonnet',
+        selectsModel: true,
+        resolvedAutomatically: true,
+        ...over,
+      },
+    };
+  }
+
+  it('starts out resolving rather than empty or unavailable', () => {
+    // Resolution is asynchronous and must never block the panel opening, so the
+    // initial state has to be distinguishable from "nothing can answer".
+    expect(initial().backend).toEqual({ kind: 'resolving' });
+  });
+
+  it('publishes a resolved backend to the webview', () => {
+    const { state, outbound } = run(initial(), { type: 'backendResolved', backend: ready() });
+
+    expect(types(outbound)).toEqual(['backend']);
+    expect(state.backend).toEqual(ready());
+  });
+
+  it('carries the model, and distinguishes deferring from selecting none', () => {
+    // Three different states that a naive boolean would collapse.
+    const withModel = run(initial(), { type: 'backendResolved', backend: ready() }).state.backend;
+    const deferring = run(initial(), {
+      type: 'backendResolved',
+      backend: ready({ model: undefined, selectsModel: true }),
+    }).state.backend;
+    const selectsNone = run(initial(), {
+      type: 'backendResolved',
+      backend: ready({ model: undefined, selectsModel: false }),
+    }).state.backend;
+
+    expect(withModel.kind === 'ready' && withModel.display.model).toBe('sonnet');
+    expect(deferring.kind === 'ready' && deferring.display.selectsModel).toBe(true);
+    expect(deferring.kind === 'ready' && deferring.display.model).toBeUndefined();
+    expect(selectsNone.kind === 'ready' && selectsNone.display.selectsModel).toBe(false);
+  });
+
+  it('records that an automatic preference was resolved, not merely configured', () => {
+    // FR-003: "auto" describes an ordering, not an outcome, so the panel must be able
+    // to say which backend that ordering actually landed on.
+    const auto = ready({ resolvedAutomatically: true });
+    const forced = ready({ resolvedAutomatically: false });
+    expect(auto.kind === 'ready' && auto.display.resolvedAutomatically).toBe(true);
+    expect(forced.kind === 'ready' && forced.display.resolvedAutomatically).toBe(false);
+  });
+
+  it('reports what was tried when nothing can answer', () => {
+    const unavailable: BackendState = {
+      kind: 'unavailable',
+      message: 'No backend is available.',
+      tried: ['a local AI CLI', "your editor's models", 'the Anthropic API'],
+    };
+    const { state, outbound } = run(initial(), { type: 'backendResolved', backend: unavailable });
+
+    expect(types(outbound)).toEqual(['backend']);
+    expect(state.backend.kind).toBe('unavailable');
+    expect(state.backend.kind === 'unavailable' && state.backend.tried).toHaveLength(3);
+  });
+
+  it('replays the backend on ready, so a reloaded webview is not blank', () => {
+    const resolved = run(initial(), { type: 'backendResolved', backend: ready() }).state;
+    const { outbound } = run(resolved, { type: 'ready' });
+
+    const replayed = outbound.find((m) => m.type === 'backend');
+    expect(replayed?.type === 'backend' && replayed.backend).toEqual(ready());
+  });
+
+  it('agrees with the status line about which backend served a prompt', () => {
+    // FR-005. The pre-compile display and the post-compile status must not contradict
+    // each other — they are the same fact stated twice, and a reader will notice.
+    const label = 'Claude Code CLI';
+    const withBackend = run(initial(), {
+      type: 'backendResolved',
+      backend: ready({ label }),
+    }).state;
+    const { outbound } = run(withBackend, {
+      type: 'compileSucceeded',
+      outcome: outcome({ providerLabel: label }),
+    });
+
+    const result = outbound.find((m) => m.type === 'result');
+    expect(result?.type === 'result' && result.status).toContain(label);
+  });
+
+  it('a compile does not disturb the resolved backend', () => {
+    const resolved = run(initial(), { type: 'backendResolved', backend: ready() }).state;
+    const after = run(resolved, { type: 'compileSucceeded', outcome: outcome() }).state;
+
+    expect(after.backend).toEqual(ready());
+  });
+});
+
+/**
+ * FR-006 to FR-014 — the pickers, requested but not decided, by the webview.
+ *
+ * The reducer's whole job here is to turn a payload-free request into an effect that
+ * names the setting it applies to. The webview sends no value, no setting key and no
+ * scope (panel-protocol obligation 8), so these tests are mostly about what the
+ * reducer *supplies* rather than what it passes through.
+ */
+describe('FR-006 to FR-014 — asking for a picker', () => {
+  function readyWith(over: Partial<BackendDisplay> = {}): PanelState {
+    return run(initial(), {
+      type: 'backendResolved',
+      backend: {
+        kind: 'ready',
+        display: {
+          backendId: 'local-cli',
+          label: 'Claude Code CLI',
+          model: 'sonnet',
+          selectsModel: true,
+          resolvedAutomatically: true,
+          ...over,
+        },
+      },
+    }).state;
+  }
+
+  it('asks for the backend picker without deciding anything', () => {
+    const { state, outbound, effects } = run(readyWith(), { type: 'chooseBackend' });
+
+    expect(kinds(effects)).toEqual(['choose-backend']);
+    // No optimistic update: the panel moves when the configuration change lands, so a
+    // dismissed picker leaves the row exactly as it was (FR-012, FR-013).
+    expect(outbound).toEqual([]);
+    expect(state).toEqual(readyWith());
+  });
+
+  it('names the displayed backend when asking for the model picker', () => {
+    // The setting to edit is the one belonging to the backend on screen. Re-resolving
+    // in the adapter could pick a different one and edit a setting nobody can see.
+    const { effects } = run(readyWith(), { type: 'chooseModel' });
+
+    expect(effects).toEqual([{ kind: 'choose-model', backendId: 'local-cli' }]);
+  });
+
+  it('names no backend when the resolved one selects no model', () => {
+    // Not the same as "no model configured". There is no setting to write, so the
+    // picker must report that rather than offer a choice that would be ignored.
+    const { effects } = run(readyWith({ selectsModel: false }), { type: 'chooseModel' });
+
+    expect(effects).toEqual([{ kind: 'choose-model', backendId: undefined }]);
+  });
+
+  it('names no backend while resolution is still in flight', () => {
+    expect(run(initial(), { type: 'chooseModel' }).effects).toEqual([
+      { kind: 'choose-model', backendId: undefined },
+    ]);
+  });
+
+  it('names no backend when nothing can answer', () => {
+    const unavailable = run(initial(), {
+      type: 'backendResolved',
+      backend: { kind: 'unavailable', message: 'Nothing available.', tried: ['a local AI CLI'] },
+    }).state;
+
+    expect(run(unavailable, { type: 'chooseModel' }).effects).toEqual([
+      { kind: 'choose-model', backendId: undefined },
+    ]);
+  });
+
+  it('asks for the extension settings and changes nothing (FR-014)', () => {
+    const { state, outbound, effects } = run(readyWith(), { type: 'openSettings' });
+
+    expect(kinds(effects)).toEqual(['open-settings']);
+    expect(outbound).toEqual([]);
+    expect(state).toEqual(readyWith());
+  });
+
+  it('does not disturb a compiled prompt by opening a picker', () => {
+    // The pickers are orthogonal to the prompt. Losing an edited specification to a
+    // settings change would be a far worse defect than the one being fixed.
+    const before = compiled();
+    const after = run(before, { type: 'chooseBackend' }, { type: 'chooseModel' }, {
+      type: 'openSettings',
+    }).state;
+
+    expect(after).toEqual(before);
   });
 });

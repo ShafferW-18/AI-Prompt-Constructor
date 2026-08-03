@@ -51,6 +51,23 @@ only; the host decides whether that means re-render, mark stale, or nothing.
 Which output view is showing. The host needs this only so `copy` behaves
 identically in both (see obligation 3).
 
+### `chooseBackend`, `chooseModel`, `openSettings`
+
+*Added by feature 004.*
+
+```ts
+{ type: 'chooseBackend' }
+{ type: 'chooseModel' }
+{ type: 'openSettings' }
+```
+
+Requests, carrying no payload. The webview asks for a picker; it never says which
+value, which setting, or which configuration scope — see obligation 8.
+
+`chooseModel` carries no backend id on purpose. Which backend's model setting is
+being edited is state the host owns, and the reducer supplies it (`modelBackendId`),
+so a webview that has fallen behind cannot direct a write at the wrong setting.
+
 ## Outbound messages (host → webview)
 
 Existing — `init`, `setIntent`, `compiling`, `result`, `cancelled`, `error` — are
@@ -114,6 +131,29 @@ cursor.
 
 Sent as each phase begins. The host sends both the identifier and the label so the
 webview holds no mapping of its own (FR-021).
+
+### `backend`
+
+*Added by feature 004.*
+
+```ts
+{ type: 'backend'; backend:
+  | { kind: 'resolving' }
+  | { kind: 'ready'; display: BackendDisplay }
+  | { kind: 'unavailable'; message: string; tried: string[] } }
+```
+
+What would compile the next prompt. Three states rather than an optional value,
+because "not resolved yet" and "nothing can answer" are different facts and a
+webview that collapsed them would go blank in the case that matters most.
+
+`BackendDisplay.selectsModel` is separate from `model === undefined`: the first means
+the backend chooses no model at all, the second means it chooses one and is currently
+deferring to its own default. The webview offers the model control only in the first
+case, so a picker whose result would be ignored never appears.
+
+Sent on resolution, on any `promptConstructor` configuration change, and replayed on
+`ready` — a reloaded webview must not come back blank about what will compile.
 
 ## Obligations
 
@@ -190,6 +230,43 @@ lifetime (FR-007).
 Nothing is written to workspace state, secret storage, or disk. Closing the panel
 discards the specification, which is correct for this feature — reuse across
 sessions is feature 004, and Principle V's "nothing is persisted" holds until then.
+
+### 8. The webview never chooses a configuration scope
+
+*Added by feature 004.*
+
+The webview MUST request a picker and MUST NOT send a value, a setting key, or a
+scope. The host decides which setting the request applies to, chooses the scope via
+the pure `scopeToWrite`, and writes it.
+
+This is the same rule as obligation 2, applied to configuration: the scope decision
+belongs where a test can reach it. It also closes the failure this feature exists
+for — a write aimed at a scope that a higher-precedence value overrides reports
+success, reads back as changed, and moves no behaviour.
+
+### 9. A configuration change either applies or is reported
+
+*Added by feature 004.*
+
+After writing, the host MUST read the effective value back and MUST warn when it did
+not move. Where no writable scope would take effect, the host MUST refuse and say why
+rather than write somewhere harmless (004 FR-010).
+
+A silent no-op is the one outcome this protocol may not produce. There is no error to
+catch, so the check has to be explicit: choose the scope so nothing shadows the write,
+then verify the write was felt.
+
+### 10. The panel reflects configuration it did not change
+
+*Added by feature 004.*
+
+The host MUST re-send `backend` on any `promptConstructor` configuration change,
+whatever its origin — the editor's settings UI, another window, or its own pickers
+(004 FR-013).
+
+The pickers therefore do not update the panel themselves. One path keeps the display
+honest for changes the panel never saw, and a change made in the settings UI cannot
+leave a stale row on screen.
 
 ## Test doubles
 

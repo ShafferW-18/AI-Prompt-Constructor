@@ -3,6 +3,12 @@ import { resolveFirstAvailable, resolveTool } from '../../core/cliResolve.js';
 import { AnthropicProvider } from '../../core/providers/anthropic.js';
 import { CLI_PRESETS, resolveCliPreset } from '../../core/providers/cliPresets.js';
 import { LocalCliProvider } from '../../core/providers/localCli.js';
+import {
+  automaticBackendLabels,
+  backendLabel,
+  modelSourceFor,
+} from '../../core/settingsSurface.js';
+import type { BackendState } from '../../core/panelState.js';
 import { CompileError } from '../../core/providers/types.js';
 import type { CompileRemedy, LlmProvider } from '../../core/providers/types.js';
 import {
@@ -13,6 +19,7 @@ import {
   localCliPath,
   localCliPreset,
   providerPreference,
+  rawSetting,
 } from '../config.js';
 import { log } from '../log.js';
 import { getApiKey } from '../secrets.js';
@@ -170,6 +177,53 @@ async function tryAnthropic(context: vscode.ExtensionContext): Promise<Attempt> 
       model: anthropicModel(),
     }),
   };
+}
+
+/**
+ * Describe what would compile next, without throwing.
+ *
+ * `resolveProvider` throws when nothing can answer, which is right for a compile and
+ * wrong for a display — the panel must show "nothing can answer, here is what was
+ * tried" rather than fail to render (FR-004). So this wraps it and converts the
+ * failure into a state.
+ *
+ * The model is looked up from the backend table rather than branched on, so a backend
+ * that selects no model simply has no entry (Principle II).
+ */
+export async function describeBackend(
+  context: vscode.ExtensionContext,
+): Promise<BackendState> {
+  const automatic = providerPreference() === 'auto';
+  try {
+    const provider = await resolveProvider(context);
+    const source = modelSourceFor(provider.id);
+    const configured = source ? rawSetting(source.setting) : '';
+    return {
+      kind: 'ready',
+      display: {
+        backendId: provider.id,
+        label: provider.label,
+        // Empty means the backend defers to the tool's own choice, which is a
+        // meaningful state and must not read as blank.
+        model: configured === '' ? undefined : configured,
+        selectsModel: source !== undefined,
+        resolvedAutomatically: automatic,
+      },
+    };
+  } catch (e) {
+    const message = CompileError.is(e)
+      ? e.message
+      : e instanceof Error
+        ? e.message
+        : String(e);
+    return {
+      kind: 'unavailable',
+      message,
+      // Labels, not setting values: naming `local-cli` at an operator is the habit
+      // this feature is breaking. Both come from the same table the picker offers.
+      tried: automatic ? automaticBackendLabels() : [backendLabel(providerPreference())],
+    };
+  }
 }
 
 export async function resolveProvider(

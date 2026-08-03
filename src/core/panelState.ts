@@ -51,6 +51,51 @@ import type { CompileErrorKind, CompileRemedy } from './providers/types.js';
 export type OutputView = 'rendered' | 'source';
 
 /**
+ * What would compile the next prompt.
+ *
+ * Held so the panel can answer "which backend will answer, and with which model?"
+ * *before* a compile rather than after one — the current state requires waiting a
+ * median of 43.3s on the local CLI path to find out (feature 004, US1).
+ */
+export interface BackendDisplay {
+  /** Backend id, so the model picker can look up what to offer without branching. */
+  backendId: string;
+  /** e.g. "Claude Code CLI". */
+  label: string;
+  /** The model it would use, or undefined when it defers to the tool's own choice. */
+  model: string | undefined;
+  /**
+   * Whether this backend selects a model at all.
+   *
+   * Distinct from `model === undefined`, which means "selects one, but defers". A
+   * backend that selects none must not be offered a model picker whose result would
+   * be ignored.
+   */
+  selectsModel: boolean;
+  /** True when the preference was automatic and this is the resolved outcome. */
+  resolvedAutomatically: boolean;
+}
+
+export type BackendState =
+  /** Resolution has not finished. Never blocks the panel opening (SC-007). */
+  | { kind: 'resolving' }
+  | { kind: 'ready'; display: BackendDisplay }
+  /** Nothing can answer. FR-004 requires saying what was tried. */
+  | { kind: 'unavailable'; message: string; tried: string[] };
+
+/**
+ * The backend whose model setting a picker would edit, if any.
+ *
+ * Three cases collapse to `undefined`, and all three should: resolution has not
+ * finished, nothing can answer, or the resolved backend selects no model. In none of
+ * them is there a model setting to write, so the picker reports rather than offers.
+ */
+export function modelBackendId(backend: BackendState): string | undefined {
+  if (backend.kind !== 'ready') return undefined;
+  return backend.display.selectsModel ? backend.display.backendId : undefined;
+}
+
+/**
  * A compiled prompt and everything needed to reason about it afterwards.
  *
  * `compiledTarget` and `renderedTarget` are separate, and the distinction is
@@ -86,6 +131,8 @@ export interface PanelState {
   grounding: boolean;
   view: OutputView;
   busy: boolean;
+  /** What would compile next. Resolved asynchronously by the adapter. */
+  backend: BackendState;
   stage: PanelStage | undefined;
   retained: RetainedPrompt | undefined;
   stale: { reason: StaleReason; detail: string } | undefined;
@@ -122,7 +169,12 @@ export type InboundMessage =
   | { type: 'editSpec'; spec: unknown }
   /** The operator's answer to a `confirm-replace` effect. */
   | { type: 'replaceAnswer'; proceed: boolean }
+  /** Change what compiles, or reach the rest of the settings (004 US2, US3). */
+  | { type: 'chooseBackend' }
+  | { type: 'chooseModel' }
+  | { type: 'openSettings' }
   /** Adapter events. The compile itself is async and lives in the adapter. */
+  | { type: 'backendResolved'; backend: BackendState }
   | { type: 'stage'; stage: PanelStage }
   | { type: 'compileSucceeded'; outcome: CompileOutcome }
   | { type: 'compileFailed'; kind: CompileErrorKind; message: string; remedy?: CompileRemedy }
@@ -152,6 +204,7 @@ export type OutboundMessage =
       stages: Array<{ id: PanelStage; label: string }>;
     }
   | { type: 'compiling' }
+  | { type: 'backend'; backend: BackendState }
   | { type: 'stage'; stage: PanelStage; label: string }
   | {
       type: 'result';
@@ -192,7 +245,20 @@ export type PanelEffect =
   | { kind: 'prompt-for-key' }
   | { kind: 'show-collected-context' }
   /** Ask before a recompile discards hand-made edits (FR-008). */
-  | { kind: 'confirm-replace' };
+  | { kind: 'confirm-replace' }
+  /** Open the editor's own picker for the compiling backend (004 FR-006). */
+  | { kind: 'choose-backend' }
+  /**
+   * Open the model picker for the backend currently shown.
+   *
+   * The id is carried rather than re-resolved so the picker edits the setting for the
+   * backend the panel is *displaying*. `undefined` means the active backend selects no
+   * model — or none is resolved yet — and the picker says so instead of offering a
+   * choice that would be ignored (004 FR-007).
+   */
+  | { kind: 'choose-model'; backendId: string | undefined }
+  /** Open the editor's settings, filtered to this extension (004 FR-014). */
+  | { kind: 'open-settings' };
 
 export interface PanelTransition {
   state: PanelState;
@@ -202,19 +268,29 @@ export interface PanelTransition {
 
 export interface PanelInit {
   presets: PresetSummary[];
-  defaultTargetId: string;
   grounding: boolean;
   intent: string;
 }
 
+/**
+ * The starting state.
+ *
+ * The initial target is the built-in fallback, not a configured one. There used to be a
+ * `defaultTarget` setting, and it was inert: the webview restores its remembered target
+ * ahead of whatever the host sends, so once the panel had been opened once the setting
+ * had no observable effect. Two mechanisms for one decision, with the documented one
+ * losing — so the remembered target is now the only mechanism, and this is what it
+ * falls back to when nothing is remembered (004 FR-016).
+ */
 export function createPanelState(init: PanelInit): PanelState {
   return {
     presets: init.presets,
     intent: init.intent,
-    targetId: resolvePreset(init.defaultTargetId).id,
+    targetId: resolvePreset(undefined).id,
     grounding: init.grounding,
     view: 'rendered',
     busy: false,
+    backend: { kind: 'resolving' },
     stage: undefined,
     retained: undefined,
     stale: undefined,
@@ -318,6 +394,8 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
       // in webview memory, and if the host ever discards and reloads the webview
       // that draft is gone while the retained specification is not. Replaying the
       // result repopulates the editor from the side that actually owns the data.
+      outbound.push({ type: 'backend', backend: state.backend });
+
       if (state.retained !== undefined) {
         outbound.push({
           type: 'result',
@@ -401,6 +479,32 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
 
     case 'editSpec':
       return applyEdit(state, message.spec);
+
+    case 'backendResolved':
+      return {
+        state: { ...state, backend: message.backend },
+        outbound: [{ type: 'backend', backend: message.backend }],
+        effects: [],
+      };
+
+    // The three pickers below change no state here. The editor's own picker owns the
+    // interaction, and the configuration change comes back as a fresh
+    // `backendResolved` — which is also why dismissing one changes nothing (FR-012).
+    case 'chooseBackend':
+      return { state, outbound: [], effects: [{ kind: 'choose-backend' }] };
+
+    case 'chooseModel':
+      return {
+        state,
+        outbound: [],
+        // Which backend's model setting to edit is a state decision, so it is made
+        // here rather than in the adapter. A backend that selects no model yields
+        // undefined, and the picker reports that instead of offering a dead choice.
+        effects: [{ kind: 'choose-model', backendId: modelBackendId(state.backend) }],
+      };
+
+    case 'openSettings':
+      return { state, outbound: [], effects: [{ kind: 'open-settings' }] };
 
     case 'stage':
       return {

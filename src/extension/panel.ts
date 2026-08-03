@@ -6,11 +6,12 @@ import { createPanelState, reduce } from '../core/panelState.js';
 import type { InboundMessage, PanelEffect, PanelState } from '../core/panelState.js';
 import type { PanelStage } from '../core/stageLabel.js';
 import { TARGET_PRESETS, resolvePreset } from '../core/target.js';
-import { defaultTargetId, groundingEnabled, timeoutMs } from './config.js';
+import { groundingEnabled, timeoutMs } from './config.js';
 import { log, showLog } from './log.js';
 import { collectRepoContext } from './repoContext.js';
 import { promptForApiKey } from './secrets.js';
-import { resolveProvider } from './providers/resolve.js';
+import { describeBackend, resolveProvider } from './providers/resolve.js';
+import { chooseBackend, chooseModel, openExtensionSettings } from './settingsPicker.js';
 
 /**
  * The VS Code adapter for the prompt panel.
@@ -71,7 +72,6 @@ export class PromptPanel {
 
     this.state = createPanelState({
       presets: TARGET_PRESETS.map((p) => ({ id: p.id, label: p.label, blurb: p.blurb })),
-      defaultTargetId: defaultTargetId(),
       grounding: groundingEnabled(),
       intent: intent ?? '',
     });
@@ -84,6 +84,30 @@ export class PromptPanel {
       null,
       this.disposables,
     );
+
+    // Deliberately not awaited: the panel must open whether or not a backend can be
+    // resolved, and a slow resolution arrives late rather than delaying the panel
+    // (FR-003, SC-007). Resolution is memoised per session, so this is a cache hit
+    // after the first panel open.
+    void this.refreshBackend();
+
+    // A change made anywhere — the editor's settings, another window, our own
+    // pickers — is reflected without a reload (FR-013).
+    vscode.workspace.onDidChangeConfiguration(
+      (e) => {
+        if (e.affectsConfiguration('promptConstructor')) {
+          void this.refreshBackend();
+        }
+      },
+      null,
+      this.disposables,
+    );
+  }
+
+  /** Resolve what would compile next and push it to the webview. */
+  private async refreshBackend(): Promise<void> {
+    const backend = await describeBackend(this.context);
+    this.dispatch({ type: 'backendResolved', backend });
   }
 
   /** Used by the "Compile Selection" command: fill the box and compile it. */
@@ -159,6 +183,23 @@ export class PromptPanel {
         this.dispatch({ type: 'replaceAnswer', proceed: choice === 'Recompile' });
         return;
       }
+
+      // The editor's own pickers. No settings form here, deliberately: configuration
+      // resolves across scopes, and a form that writes one while another overrides it
+      // changes on screen and does nothing (004 FR-008). The panel does not update
+      // itself afterwards either — `onDidChangeConfiguration` does, so a change made
+      // anywhere lands the same way (FR-013).
+      case 'choose-backend':
+        await chooseBackend();
+        return;
+
+      case 'choose-model':
+        await chooseModel(effect.backendId);
+        return;
+
+      case 'open-settings':
+        await openExtensionSettings();
+        return;
     }
   }
 
@@ -348,6 +389,17 @@ export class PromptPanel {
     </div>
 
     <p id="blurb" class="blurb"></p>
+
+    <!-- What will compile this, before it runs. The two axes are different things:
+         "Paste into" above is the destination; this is the engine. -->
+    <div class="backend-row">
+      <span class="eyebrow">Compiling with</span>
+      <span id="backend" class="backend" role="status" aria-live="polite">Checking…</span>
+      <button id="chooseBackend" class="link">Change</button>
+      <button id="chooseModel" class="link" hidden>Model</button>
+      <span class="spacer"></span>
+      <button id="openSettings" class="link">All settings</button>
+    </div>
   </section>
 
   <!-- A 43s median wait gets a real affordance, not a changing button label. Every

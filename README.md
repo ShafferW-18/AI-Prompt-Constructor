@@ -203,20 +203,45 @@ logic.
 
 ## Settings
 
+Two of these are decisions you make while working — **which backend compiles** and
+**which model it uses** — and the panel shows both before you compile, with a
+**Change** button beside them. You do not need this table for either. The rest are
+plumbing: set once, if ever, reachable from **All settings** in the panel.
+
 | Setting | Default | Purpose |
 |---|---|---|
-| `promptConstructor.provider` | `auto` | `auto` \| `local-cli` \| `copilot` \| `anthropic` |
+| `promptConstructor.provider` | `auto` | `auto` \| `local-cli` \| `copilot` \| `anthropic`. Shown in the panel; change it there |
 | `promptConstructor.localCli.preset` | `claude-code` | Which CLI to invoke: `claude-code`, `codex`, `opencode`, `custom` |
 | `promptConstructor.localCli.path` | *(empty)* | Absolute path override, if detection fails |
 | `promptConstructor.localCli.command` | *(empty)* | Executable when preset is `custom` |
 | `promptConstructor.localCli.args` | `[]` | Arguments when preset is `custom` |
-| `promptConstructor.anthropic.model` | `claude-sonnet-5` | Model for the Anthropic backend. Drop to `claude-haiku-4-5` for cheaper compiles |
-| `promptConstructor.localCli.model` | *(empty)* | Model to ask the local CLI for, e.g. `sonnet`. Empty lets the tool pick |
+| `promptConstructor.anthropic.model` | `claude-sonnet-5` | Model for the Anthropic backend. Drop to `claude-haiku-4-5` for cheaper compiles. Shown in the panel when this backend is active |
+| `promptConstructor.localCli.model` | *(empty)* | Model to ask the local CLI for, e.g. `sonnet`. Empty lets the tool pick. Shown in the panel when a CLI is active |
 | `promptConstructor.copilot.family` | *(empty)* | Pin a Copilot model family. Empty auto-selects |
-| `promptConstructor.defaultTarget` | `claude-code` | Preset selected on open |
 | `promptConstructor.timeoutSeconds` | `120` | Give up after this long. `0` disables |
 | `promptConstructor.grounding.enabled` | `true` | Read the workspace so prompts cite real paths |
 | `promptConstructor.grounding.maxFiles` | `5000` | Scan bound. Limits accuracy, not prompt size — only aggregates are sent |
+
+There is no setting for the target preset. The panel remembers the one you last used
+and restores it, which is one mechanism rather than two.
+
+### Commands
+
+Every one is available from the command palette under **Prompt Constructor**.
+
+| Command | Does |
+|---|---|
+| Open Prompt Constructor | Opens the panel (`ctrl+alt+p` / `cmd+alt+p`) |
+| Compile Selection Into a Prompt | Compiles the editor selection |
+| Change Compiling Backend | Picks the backend, showing which value is in effect and where it comes from |
+| Change Compiling Model | Picks the model for whichever backend is active |
+| Detect AI CLIs | Reports every path searched for a local CLI |
+| Set / Clear Anthropic API Key | Stores or removes the key in SecretStorage |
+
+The two pickers write to whichever configuration scope the value currently resolves
+from, so a change made with a Workspace override in place still takes effect. Where no
+scope can be written that would be felt, they say so instead of writing somewhere
+harmless and appearing to succeed.
 
 ## Troubleshooting
 

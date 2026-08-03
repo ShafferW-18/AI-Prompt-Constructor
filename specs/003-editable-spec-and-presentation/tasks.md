@@ -145,7 +145,7 @@ reducer returns effects as data precisely so this holds (research D15).
 - [x] T042 [US5] Add focus indicators drawn from `--vscode-focusBorder` to every interactive control in `media/panel.css`, and a `prefers-reduced-motion: reduce` block suppressing every transition that conveys no information (FR-024, FR-025)
 - [x] T043 [US5] Add the first-run state to `media/panel.js` and `src/extension/panel.ts`: one line stating what the panel does and an example intent that **compiles successfully unmodified** (FR-027, SC-010)
 - [x] T044 [US5] Make the status region an `aria-live` region in `media/panel.js` so compile completion and failure are announced, and check tab order matches visual layout after the Phase 7 restructure (FR-024, FR-026)
-- [ ] T045 [US5] Execute Scenario 6 of [quickstart.md](./quickstart.md) in full — Default Light+, Default Dark+, one high-contrast theme, 320px, zoom, keyboard-only traversal including reordering, reduced motion, and a screen reader (SC-006, SC-007, SC-010) ***Partially validated 2026-08-03**: light, dark and high-contrast themes, narrow and wide layout, zoom, and keyboard traversal including the reorder controls. Still outstanding: reduced motion, and the screen-reader announcement of completion and failure (FR-026).*
+- [ ] T045 [US5] Execute Scenario 6 of [quickstart.md](./quickstart.md) in full — Default Light+, Default Dark+, one high-contrast theme, 320px, zoom, keyboard-only traversal including reordering, reduced motion, and a screen reader (SC-006, SC-007, SC-010) ***Superseded.** A partial pass on 2026-08-03 covered light, dark and high-contrast themes, narrow and wide layout, zoom, and keyboard traversal — but against the stylesheet as it stood before the accent redesign, which replaced it wholesale. That evidence no longer describes what ships, so it is withdrawn rather than carried forward. The whole of Scenario 6 needs re-running against the current build, including reduced motion and the screen-reader announcements (FR-026).*
 
 **Checkpoint**: presentable. This is the state worth screenshotting for a listing.
 
@@ -159,7 +159,7 @@ reducer returns effects as data precisely so this holds (research D15).
 - [x] T049 [P] Update `README.md` for editing and re-rendering, free versus stale target switching with the surface explanation, the rendered/source views, and stage progress. Correct the existing claim that a target change re-renders freely — it is true only within a surface
 - [x] T050 [P] Add the 0.3.0 entry to `CHANGELOG.md` and bump `version` in `package.json`
 - [ ] T051 Update `HANDOFF.md`: mark 003 complete, record what 004 inherits (a retained specification that now only needs persisting), and carry forward any GUI task left unexecuted
-- [ ] T052 Final `npm run check`, `npm run vsix`, and confirm the packaged artifact still contains no source, spec, or agent-folder files
+- [x] T052 Final `npm run check`, `npm run vsix`, and confirm the packaged artifact still contains no source, spec, or agent-folder files. *Verified 2026-08-03 after the accent redesign: 9 files, 96.7 KB — LICENSE, changelog, package.json, readme, dist/extension.js, media/panel.css, media/panel.js and the two manifests. No `src/`, no `specs/`, no `.claude/`.*
 
 ---
 

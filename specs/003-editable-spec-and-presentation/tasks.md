@@ -35,7 +35,7 @@ intermediate one from regressing.
 
 - [ ] T001 [P] Create `test/webview-safety.test.ts` asserting no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval(`, or `new Function` appears in `media/**`, and that every CSP source in `src/extension/panel.ts` is `'none'`, a nonce, or `webview.cspSource` — never an `http:`, `https:`, or protocol-relative origin. Expected to **pass immediately** against current code, which is the point: it guards the rewrite from the first line (FR-017, FR-029, SC-009)
 - [ ] T002 [P] Create `test/presentation.test.ts` asserting no colour literal (hex, `rgb()`, `rgba()`, `hsl()`, `hsla()`, or a common named colour) appears in `media/**` except as the fallback argument of a `var(--vscode-…)` reference, permitting `transparent`, `currentColor`, `inherit`, `unset`, and `initial`. Handle nested `var()` fallbacks. **Expected to FAIL** on the current stylesheet (FR-028, SC-008)
-- [ ] T003 Correct the five `var()` colour fallbacks in `media/panel.css` (lines 118, 119, 123, 124, 167) to chain to another theme token before any literal — e.g. `var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, currentColor))` — making T002 pass. Per `contracts/presentation.contract.md` § 1, a hardcoded red is an introduced brand colour
+- [ ] T003 Correct the five `var()` colour fallbacks in `media/panel.css` (lines 118, 119, 123, 124, 167) to chain to another theme token before any literal — e.g. `var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, currentColor))` — making T002 pass. Per `contracts/presentation.contract.md` § 1, a hardcoded red is an introduced brand colour (FR-022, FR-028)
 - [ ] T004 [P] Extend `test/helpers/fixtures.ts` with a specification fixture exercising every display construct: multi-level headings, bulleted and numbered structure, notes, and — deliberately — a field value containing `<b>markup</b>`, a `<context>`-looking tag, a literal `---`, and a backtick code span. This fixture is what proves FR-017 rather than a hand-written assertion
 
 **Checkpoint**: both gates green, and the rewrite is guarded before it begins.
@@ -52,9 +52,9 @@ reducer returns effects as data precisely so this holds (research D15).
 - [ ] T005 [P] Add the optional `field: string | undefined` property to `CompileError` in `src/core/providers/types.ts`, following the precedent `remedy` set in feature 002. Absent for every failure that is not attributable to a path (FR-006)
 - [ ] T006 Extend `src/core/schema.ts` so `malformed()` carries the offending path structurally onto the error, and add an optional `{ subject?: string }` parameter to `parsePromptSpec` defaulting to the current model-output wording — **no existing call site changes and no existing test moves** (FR-005, FR-006)
 - [ ] T007 [P] Create `src/core/panelState.ts` with `PanelState`, `RetainedPrompt`, `PanelEffect`, `PanelTransition`, and a pure `reduce(state, message)`. Effects are **returned, never performed**. Port the existing compile, cancel, copy, viewContext, showLog, and addKey handling from `src/extension/panel.ts` unchanged in behaviour (data-model.md § PanelEffect)
-- [ ] T008 Reduce `src/extension/panel.ts` to an adapter: it owns the webview, the `vscode` calls, and the compile invocation, and delegates every state decision to `reduce`. Behaviour must be identical after this task — it is a refactor, and any behaviour change here is a bug
-- [ ] T009 [P] Extend `test/schema.test.ts` with the structured field path, the `subject` override, and the assertion that an operator edit is validated by exactly the same rules as model output (FR-005)
-- [ ] T010 [P] Create `test/panelState.test.ts` covering the ported handlers and, importantly, **hostile inbound payloads** — `editSpec` carrying a non-object, an array, a prototype-polluting key, and a spec with the wrong field types. A real webview would never send these; the boundary must survive them anyway (`contracts/panel-protocol.contract.md` § Test doubles)
+- [ ] T008 Create `test/panelState.test.ts` covering the ported handlers and, importantly, **hostile inbound payloads** — `editSpec` carrying a non-object, an array, a prototype-polluting key, and a spec with the wrong field types. A real webview would never send these; the boundary must survive them anyway (`contracts/panel-protocol.contract.md` § Test doubles). **Ordered before T009 deliberately**: T009 refactors working code that has no coverage today, and this is that coverage
+- [ ] T009 Reduce `src/extension/panel.ts` to an adapter: it owns the webview, the `vscode` calls, and the compile invocation, and delegates every state decision to `reduce`. Behaviour must be identical after this task — it is a refactor, and any behaviour change here is a bug, which is why T008 lands first
+- [ ] T010 [P] Extend `test/schema.test.ts` with the structured field path, the `subject` override, and the assertion that an operator edit is validated by exactly the same rules as model output (FR-005)
 - [ ] T011 Run `npm run check` and confirm type checking plus all tests pass, with the pre-existing 199 still passing
 
 **Checkpoint**: the panel's logic is testable for the first time, and nothing behaves differently yet.
@@ -76,6 +76,7 @@ reducer returns effects as data precisely so this holds (research D15).
 - [ ] T018 [US1] Add add, remove, move-up, and move-down controls for every ordered collection in `media/panel.js` — context, constraints, output structure, sections, directives within a section, and notes. Buttons rather than drag, so reordering has a keyboard path (research D8) (FR-003)
 - [ ] T019 [US1] Display `editRejected` inline against the offending field in `media/panel.js` using the `field` path, and clear it when the field becomes valid again (FR-006)
 - [ ] T020 [US1] Perform the `confirm-replace` effect in `src/extension/panel.ts` as a modal warning, and feed the answer back as an inbound message so the reducer stays pure (FR-008)
+- [ ] T053 [US1] Confirm edits survive panel hide and reveal, and assert it in `test/panelState.test.ts` by showing the retained specification is held in state rather than reconstructed from the webview. `retainContextWhenHidden` is already set, so this is expected to work — but nothing currently proves it, and an untested "it should already work" is how FR-007 would quietly break (FR-007, US1 scenario 5). *Added by `/speckit-analyze`, which found this the only functional requirement with no task.*
 - [ ] T021 [US1] Execute Scenarios 1 and 2 of [quickstart.md](./quickstart.md) in the Extension Development Host, confirming by output-channel inspection that **zero model requests** occur during editing (SC-001, SC-002)
 
 **Checkpoint**: the 43.3s round trip for an adjustment is gone. This is the feature.
@@ -127,7 +128,7 @@ reducer returns effects as data precisely so this holds (research D15).
 - [ ] T036 [P] [US4] Create `test/stageLabel.test.ts` asserting the map is total at runtime as well as at the type level — a `Record` can be satisfied by a placeholder — and that every label is non-empty and distinct
 - [ ] T037 [US4] Emit `stage` messages from `src/extension/panel.ts` for the two host phases and from the engine's existing `onStage` callback, sending identifier and label together so the webview holds no mapping of its own. **No synthesized sub-progress** inside the model call (FR-019, FR-021, `contracts/panel-protocol.contract.md` § 6)
 - [ ] T038 [US4] Display the current stage alongside elapsed time in `media/panel.js`, retaining the last stage reached when a compile stalls, fails, or is cancelled, and stopping cleanly when it ends (FR-019, FR-020)
-- [ ] T039 [US4] Execute Scenario 5 of [quickstart.md](./quickstart.md), including the timeout case that proves the last stage survives a stall (SC-005)
+- [ ] T039 [US4] Execute Scenario 5 of [quickstart.md](./quickstart.md), including the timeout case that proves the last stage survives a stall, **and the cancellation case** — FR-020 names stall, failure, and cancellation, and cancellation is the one a timeout test does not exercise (SC-005, FR-020)
 
 **Checkpoint**: the dominant cost of the daily backend is legible.
 
@@ -189,11 +190,16 @@ improvement in the feature.
 earlier stories create. Doing it earlier means doing it twice — the same argument
 that put presentation in this feature rather than after it.
 
-**Notable intra-phase dependencies**: T008 requires T007. T013 requires T006 and
-T012. T024 requires T022. T030 requires T028 for the notes boundary. T032 requires
-T030. T033 requires T032. T038 requires T037.
+**Notable intra-phase dependencies**: T008 and T009 both require T007, and
+**T008 must precede T009** — the refactor is guarded by the test, not followed by
+it. T013 requires T006 and T012. T024 requires T022. T030 requires T028 for the
+notes boundary. T032 requires T030. T033 requires T032. T038 requires T037.
 
 **T003 must follow T002**, so the gate is seen failing before it is satisfied.
+
+**T053 sits in Phase 3** despite its number. It was added by `/speckit-analyze`
+after the rest were written, and renumbering fifty tasks to insert one would churn
+every reference for no gain. Feature 002 has the same shape at T034.
 
 ---
 
@@ -232,9 +238,9 @@ T049 README.md      T050 CHANGELOG.md + package.json
 
 ## Implementation Strategy
 
-**MVP is Phase 1 + Phase 2 + Phase 3 (T001–T021).** Twenty-one tasks, and it
-delivers the point of the feature: adjusting a compiled prompt without paying
-43.3s for it.
+**MVP is Phase 1 + Phase 2 + Phase 3 (T001–T021 plus T053).** Twenty-two tasks,
+and it delivers the point of the feature: adjusting a compiled prompt without
+paying 43.3s for it.
 
 Then, by marginal value:
 
@@ -251,9 +257,11 @@ Then, by marginal value:
 
 **Highest-risk tasks**:
 
-- **T008** (reducing `panel.ts` to an adapter) is a pure refactor of working code
-  with no test coverage before T010 exists. Any behaviour change here is a
-  regression in a feature that was not supposed to touch compiling at all.
+- **T009** (reducing `panel.ts` to an adapter) is a pure refactor of working code
+  that has no test coverage today. Any behaviour change here is a regression in a
+  feature that was not supposed to touch compiling at all. T008 is ordered before
+  it specifically to remove that exposure — `/speckit-analyze` caught the original
+  ordering, which put the refactor first.
 - **T030** (`display.ts`) is where FR-017 lives. The failure mode is silent: a
   `<context>` delimiter that vanishes looks like a formatting nicety and is
   actually markup being parsed. T031 and Scenario 4 step 5 exist for it.
@@ -270,16 +278,20 @@ the stylesheet, and each gate in T046, deliberately.
 | Phase | Tasks | Count | Parallelizable |
 |---|---|---:|---:|
 | 1 — Setup (gates first) | T001–T004 | 4 | 3 |
-| 2 — Foundational | T005–T011 | 7 | 4 |
-| 3 — US1 (P1) 🎯 MVP | T012–T021 | 10 | 1 |
+| 2 — Foundational | T005–T011 | 7 | 3 |
+| 3 — US1 (P1) 🎯 MVP | T012–T021, T053 | 11 | 1 |
 | 4 — US2 (P2) | T022–T027 | 6 | 2 |
 | 5 — US3 (P3) | T028–T034 | 7 | 2 |
 | 6 — US4 (P4) | T035–T039 | 5 | 2 |
 | 7 — US5 (P5) | T040–T045 | 6 | 0 |
 | 8 — Polish | T046–T052 | 7 | 2 |
-| **Total** | | **52** | **16** |
+| **Total** | | **53** | **15** |
 
 **Requires a GUI session**: T021, T027, T034, T039, T045, T046, T047, T048 — eight
 tasks. The same constraint that leaves four tasks open in feature 002. Stated here
 so the boundary between what the suite proves and what a human must confirm is
 visible before implementation starts, not discovered at the end.
+
+**Requirement coverage after `/speckit-analyze`**: 29 of 29 functional
+requirements and 11 of 11 success criteria have at least one task. The one gap it
+found — FR-007, edits surviving hide and reveal — is T053.

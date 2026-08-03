@@ -154,7 +154,9 @@ test/
 ├── stageLabel.test.ts         # NEW  exhaustive over the panel stage union
 ├── webview-safety.test.ts     # NEW  build gate: no innerHTML, no remote CSP
 ├── presentation.test.ts       # NEW  build gate: FR-028 colour discipline
-└── render.test.ts             # MOD  parts compose to identical output (SC-011)
+├── render.test.ts             # MOD  parts compose to identical output (SC-011)
+├── schema.test.ts             # MOD  field path carried; subject override
+└── helpers/fixtures.ts        # MOD  a spec exercising every display construct
 ```
 
 **Structure Decision**: The rendering boundary stays in the extension host, and

@@ -55,6 +55,12 @@ Still no compile lines.
 
 **Expected**: the pasted text contains the edited directive (FR-009).
 
+7. Switch to another editor tab so the panel is hidden, then switch back.
+
+**Expected**: every edit is still present, and the prompt still shows the edited
+rendering (FR-007). `retainContextWhenHidden` should make this work already — the
+step exists because "it should already work" is how a requirement quietly breaks.
+
 ---
 
 ## Scenario 2 — An invalid edit keeps the last good prompt (US1.3, SC-004, FR-006)

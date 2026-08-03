@@ -140,11 +140,11 @@ reducer returns effects as data precisely so this holds (research D15).
 
 **Independent test**: Scenario 6 of quickstart — three themes, 320px, zoom, keyboard-only, reduced motion, screen reader.
 
-- [ ] T040 [US5] Restructure `media/panel.css` into layout zones — intent and controls, output, specification editor — as a single column baseline, with the editor and output side by side above a breakpoint. Relative units throughout, so editor zoom behaves like reduced width (FR-023, research D10)
-- [ ] T041 [US5] Make the panel work at 320 CSS pixels in `media/panel.css`: every control reachable and operable, nothing clipped, and **the page body never scrolls horizontally** — wide content scrolls within its own container (FR-023, SC-006)
-- [ ] T042 [US5] Add focus indicators drawn from `--vscode-focusBorder` to every interactive control in `media/panel.css`, and a `prefers-reduced-motion: reduce` block suppressing every transition that conveys no information (FR-024, FR-025)
-- [ ] T043 [US5] Add the first-run state to `media/panel.js` and `src/extension/panel.ts`: one line stating what the panel does and an example intent that **compiles successfully unmodified** (FR-027, SC-010)
-- [ ] T044 [US5] Make the status region an `aria-live` region in `media/panel.js` so compile completion and failure are announced, and check tab order matches visual layout after the Phase 7 restructure (FR-024, FR-026)
+- [x] T040 [US5] Restructure `media/panel.css` into layout zones — intent and controls, output, specification editor — as a single column baseline, with the editor and output side by side above a breakpoint. Relative units throughout, so editor zoom behaves like reduced width (FR-023, research D10)
+- [x] T041 [US5] Make the panel work at 320 CSS pixels in `media/panel.css`: every control reachable and operable, nothing clipped, and **the page body never scrolls horizontally** — wide content scrolls within its own container (FR-023, SC-006)
+- [x] T042 [US5] Add focus indicators drawn from `--vscode-focusBorder` to every interactive control in `media/panel.css`, and a `prefers-reduced-motion: reduce` block suppressing every transition that conveys no information (FR-024, FR-025)
+- [x] T043 [US5] Add the first-run state to `media/panel.js` and `src/extension/panel.ts`: one line stating what the panel does and an example intent that **compiles successfully unmodified** (FR-027, SC-010)
+- [x] T044 [US5] Make the status region an `aria-live` region in `media/panel.js` so compile completion and failure are announced, and check tab order matches visual layout after the Phase 7 restructure (FR-024, FR-026)
 - [ ] T045 [US5] Execute Scenario 6 of [quickstart.md](./quickstart.md) in full — Default Light+, Default Dark+, one high-contrast theme, 320px, zoom, keyboard-only traversal including reordering, reduced motion, and a screen reader (SC-006, SC-007, SC-010)
 
 **Checkpoint**: presentable. This is the state worth screenshotting for a listing.

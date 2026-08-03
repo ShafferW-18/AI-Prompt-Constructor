@@ -324,52 +324,72 @@ export class PromptPanel {
 <title>Prompt Constructor</title>
 </head>
 <body>
-  <label class="field-label" for="intent">What do you want the AI to do?</label>
-  <textarea id="intent" rows="4" placeholder="e.g. explain this codebase to a new team member"></textarea>
+  <!-- Zone 1: what you are asking for. -->
+  <section class="zone zone-input">
+    <label class="field-label" for="intent">What do you want the AI to do?</label>
+    <textarea id="intent" rows="4" placeholder="e.g. explain this codebase to a new team member"></textarea>
 
-  <div class="controls">
-    <label class="inline" for="target">Target</label>
-    <select id="target"></select>
-    <label class="inline checkbox" title="Let the compiled prompt cite real paths from this workspace.">
-      <input type="checkbox" id="grounding"> Use workspace context
-    </label>
-    <button id="viewContext" class="link">View</button>
-    <span class="spacer"></span>
-    <button id="compile" class="primary">Compile</button>
-    <button id="cancel" hidden>Cancel</button>
-  </div>
+    <div class="controls">
+      <label class="inline" for="target">Target</label>
+      <select id="target"></select>
+      <label class="inline checkbox" title="Let the compiled prompt cite real paths from this workspace.">
+        <input type="checkbox" id="grounding"> Use workspace context
+      </label>
+      <button id="viewContext" class="link">View</button>
+      <span class="spacer"></span>
+      <button id="compile" class="primary">Compile</button>
+      <button id="cancel" hidden>Cancel</button>
+    </div>
 
-  <p id="blurb" class="blurb"></p>
-  <div id="message" class="message" hidden></div>
-  <div id="stale" class="message stale" hidden></div>
+    <p id="blurb" class="blurb"></p>
+  </section>
 
-  <section id="output-wrap" hidden>
+  <!-- Announced politely rather than silently swapped, so a screen reader hears
+       both completion and failure (FR-026). -->
+  <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+  <div id="stale" class="message stale" role="status" aria-live="polite" hidden></div>
+
+  <!-- Zone 2, before anything is compiled: what this does, and one click to see it
+       (FR-027). The example must compile unmodified — that is SC-010. -->
+  <section id="empty-state" class="empty">
+    <p class="empty-lead">Turn a rough sentence into a fully structured prompt — role, task, decomposed steps, and an explicit output format — aimed at the tool you will paste it into.</p>
+    <p class="empty-hint">Type what you want above and press Compile, or start from an example:</p>
+    <button id="example" class="example">explain this codebase to a new team member</button>
+  </section>
+
+  <!-- Zone 2, after: the prompt, and the specification behind it. -->
+  <section id="output-wrap" class="zone" hidden>
     <div class="output-header">
       <span id="status" class="status" role="status" aria-live="polite"></span>
       <button id="viewToggle" aria-pressed="false">Source</button>
       <button id="copy">Copy</button>
     </div>
-    <!-- Two projections of one artifact. Copy always yields the source (FR-016). -->
-    <div id="rendered" class="rendered"></div>
-    <pre id="output" hidden></pre>
-    <section id="notes-wrap" class="notes" hidden>
-      <h2 class="notes-heading">Notes for you</h2>
-      <p class="notes-caption">Not part of the prompt above.</p>
-      <div id="notes"></div>
-    </section>
 
-    <!-- The specification behind the prompt. Editing it re-renders with no model
-         call, which is the whole point of the feature. Collapsed by default: the
-         common flow is compile, read, copy. -->
-    <section class="editor">
-      <div class="editor-header">
-        <button id="editorToggle" class="disclosure" aria-expanded="false" aria-controls="editor">
-          Edit specification
-        </button>
-        <span id="editorHint" class="editor-hint">Changes re-render instantly — no model call.</span>
+    <div id="panes" class="panes">
+      <div class="pane pane-prompt">
+        <!-- Two projections of one artifact. Copy always yields the source (FR-016). -->
+        <div id="rendered" class="rendered"></div>
+        <pre id="output" hidden></pre>
+        <section id="notes-wrap" class="notes" hidden>
+          <h2 class="notes-heading">Notes for you</h2>
+          <p class="notes-caption">Not part of the prompt above.</p>
+          <div id="notes"></div>
+        </section>
       </div>
-      <div id="editor" hidden></div>
-    </section>
+
+      <!-- The specification behind the prompt. Editing it re-renders with no model
+           call, which is the whole point of the feature. Collapsed by default: the
+           common flow is compile, read, copy. -->
+      <section class="pane pane-editor editor">
+        <div class="editor-header">
+          <button id="editorToggle" class="disclosure" aria-expanded="false" aria-controls="editor">
+            Edit specification
+          </button>
+          <span id="editorHint" class="editor-hint" hidden>Changes re-render instantly — no model call.</span>
+        </div>
+        <div id="editor" hidden></div>
+      </section>
+    </div>
   </section>
 
   <script nonce="${n}" src="${media('panel.js')}"></script>

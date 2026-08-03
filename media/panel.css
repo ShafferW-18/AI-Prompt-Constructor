@@ -1,5 +1,26 @@
-/* Styled entirely with VS Code theme variables so the panel honours light,
-   dark, and high-contrast themes without a theme switch of its own. */
+/* Styled entirely with VS Code theme variables so the panel honours light, dark,
+   and high-contrast themes without a theme switch of its own.
+   `test/presentation.test.ts` fails the build on any colour literal, including
+   inside a var() fallback — a chain must end in a keyword that carries no colour,
+   such as currentColor or transparent (FR-028, SC-008).
+
+   The standard is "indistinguishable from interface that ships with the editor",
+   not "distinctive". A panel with its own palette or type scale looks broken in
+   themes this project cannot enumerate, and that failure is invisible to whoever
+   develops in one theme all day. See contracts/presentation.contract.md.
+
+   Layout: single column at any width, two columns only when the specification
+   editor is open and there is room for both (FR-023, research D10). Sizing is
+   relative throughout, which is what makes editor zoom behave like reduced width
+   rather than as a separate case needing its own handling. */
+
+*,
+*::before,
+*::after {
+  /* Global border-box so a padded element can never exceed its column and push
+     the page into horizontal scrolling at 320px. */
+  box-sizing: border-box;
+}
 
 body {
   padding: 1rem;
@@ -7,7 +28,20 @@ body {
   font-size: var(--vscode-font-size);
   color: var(--vscode-foreground);
   background: var(--vscode-editor-background);
+  /* The page itself must never scroll sideways. Wide content scrolls inside its
+     own container instead — see .rendered and pre below (SC-006). */
+  overflow-x: hidden;
 }
+
+/* ------------------------------------------------------------------- zones -- */
+
+.zone + .zone,
+.zone + .message,
+.message + .message {
+  margin-top: 1.1rem;
+}
+
+/* ------------------------------------------------------------------- input -- */
 
 .field-label {
   display: block;
@@ -16,7 +50,8 @@ body {
 }
 
 textarea,
-select {
+select,
+input[type='text'] {
   font-family: inherit;
   font-size: inherit;
   color: var(--vscode-input-foreground);
@@ -24,19 +59,12 @@ select {
   border: 1px solid var(--vscode-input-border, transparent);
   border-radius: 2px;
   padding: 0.4rem 0.5rem;
+  max-width: 100%;
 }
 
 textarea {
   width: 100%;
-  box-sizing: border-box;
   resize: vertical;
-}
-
-textarea:focus,
-select:focus,
-button:focus {
-  outline: 1px solid var(--vscode-focusBorder);
-  outline-offset: -1px;
 }
 
 .controls {
@@ -60,6 +88,14 @@ button:focus {
 .spacer {
   flex: 1 1 auto;
 }
+
+.blurb {
+  margin: 0.5rem 0 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+/* ----------------------------------------------------------------- buttons -- */
 
 button {
   font-family: inherit;
@@ -92,7 +128,8 @@ button:disabled {
 
 /* "View" sits next to the grounding checkbox and shows exactly what would be
    sent. Styled as a link so it reads as an inspection affordance, not an action. */
-button.link {
+button.link,
+button.disclosure {
   padding: 0 0.2rem;
   border: none;
   background: none;
@@ -100,29 +137,40 @@ button.link {
   text-decoration: underline;
 }
 
-button.link:hover {
+button.link:hover,
+button.disclosure:hover {
   background: none;
   color: var(--vscode-textLink-activeForeground);
 }
 
-.blurb {
-  margin: 0.5rem 0 0;
-  color: var(--vscode-descriptionForeground);
+button.mini {
+  padding: 0.1rem 0.4rem;
   font-size: 0.9em;
+  line-height: 1.4;
 }
 
-/* Fallbacks chain through theme tokens and terminate in a colourless keyword,
-   never a literal (FR-028). The state is carried by the left border rather than
-   the fill, so falling back to a transparent background stays legible — which is
-   also what a high-contrast theme does, since it strips fills a dark theme
-   supplies. */
+/* FR-024: every interactive control shows a visible focus indicator, drawn from
+   the theme's own focus colour. `:focus-visible` rather than `:focus` so a mouse
+   click does not leave a ring on a button, while keyboard traversal always does —
+   and text fields match it whenever focused, which is what you want there. */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, currentColor);
+  outline-offset: -1px;
+}
+
+/* --------------------------------------------------------------- callouts -- */
+
 .message {
-  margin-top: 0.9rem;
   padding: 0.6rem 0.75rem;
   border-radius: 2px;
   border-left: 3px solid
     var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, currentColor));
   background: var(--vscode-inputValidation-errorBackground, transparent);
+  overflow-wrap: anywhere;
 }
 
 .message.info {
@@ -133,21 +181,100 @@ button.link:hover {
   background: var(--vscode-inputValidation-infoBackground, transparent);
 }
 
+/* A stale prompt is not a failure — it is a prompt that no longer matches the
+   selection — so it must not look like an error. */
+.message.stale {
+  border-left-color: var(
+    --vscode-editorWarning-foreground,
+    var(--vscode-focusBorder, currentColor)
+  );
+  background: var(--vscode-inputValidation-warningBackground, transparent);
+}
+
 .message button {
   margin-top: 0.5rem;
 }
+
+/* A suggested shell command. Shown so the user can run it themselves — the
+   extension never executes a sign-in flow on their behalf. */
+.remedy {
+  margin-top: 0.5rem;
+}
+
+.remedy code {
+  font-family: var(--vscode-editor-font-family);
+  padding: 0.1rem 0.3rem;
+  border-radius: 2px;
+  background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background, transparent));
+}
+
+/* ------------------------------------------------------------ empty state -- */
+
+/* FR-027 and SC-010. Shown until the first compile: what the panel does, and an
+   example that works unmodified. A blank textarea with no explanation is the
+   worst first impression a tool like this can make. */
+.empty {
+  margin-top: 1.1rem;
+  padding: 0.9rem 1rem;
+  border: 1px dashed var(--vscode-panel-border, currentColor);
+  border-radius: 2px;
+}
+
+.empty-lead {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.empty-hint {
+  margin: 0.7rem 0 0.5rem;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+button.example {
+  text-align: left;
+  max-width: 100%;
+  white-space: normal;
+  font-family: var(--vscode-editor-font-family);
+}
+
+/* ------------------------------------------------------------------ output -- */
 
 .output-header {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  margin: 1.1rem 0 0.4rem;
+  margin-bottom: 0.4rem;
+  flex-wrap: wrap;
 }
 
 .status {
-  flex: 1 1 auto;
+  /* Grows to push the buttons right, but may shrink and wrap rather than force
+     the row wider than the panel. */
+  flex: 1 1 8rem;
+  min-width: 0;
   color: var(--vscode-descriptionForeground);
   font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+/* Single column by default. Two only when the editor is open and there is room:
+   side-by-side is much better for editing, and impossible at 320px. */
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+@media (min-width: 55rem) {
+  .panes.editing {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.pane {
+  min-width: 0;
 }
 
 pre {
@@ -155,6 +282,9 @@ pre {
   padding: 0.8rem;
   white-space: pre-wrap;
   word-break: break-word;
+  /* Belt and braces: wrapping should prevent this, but an unbreakable token must
+     scroll here rather than widening the page. */
+  overflow-x: auto;
   font-family: var(--vscode-editor-font-family);
   font-size: var(--vscode-editor-font-size);
   color: var(--vscode-editor-foreground);
@@ -163,22 +293,15 @@ pre {
   border-radius: 2px;
 }
 
-/* A stale prompt is not a failure — it is a prompt that no longer matches the
-   selection — so it must not look like an error. Bordered on the left like the
-   other callouts for consistency, but keyed to a neutral/attention token. */
-.message.stale {
-  border-left-color: var(--vscode-editorWarning-foreground, var(--vscode-focusBorder, currentColor));
-  background: var(--vscode-inputValidation-warningBackground, transparent);
-}
-
 /* The rendered projection of the prompt. Type comes from the editor so this reads
-   as a document rather than as a web page (FR-022, FR-023). */
+   as a document rather than as a web page. */
 .rendered {
   padding: 0.8rem;
   border: 1px solid var(--vscode-panel-border, transparent);
   border-radius: 2px;
   background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background, transparent));
   overflow-wrap: anywhere;
+  overflow-x: auto;
 }
 
 .rendered h1,
@@ -189,11 +312,20 @@ pre {
 .notes h3 {
   margin: 1.1em 0 0.4em;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
-.rendered h1 { font-size: 1.3em; }
-.rendered h2 { font-size: 1.15em; }
-.rendered h3 { font-size: 1em; }
+.rendered h1 {
+  font-size: 1.3em;
+}
+
+.rendered h2 {
+  font-size: 1.15em;
+}
+
+.rendered h3 {
+  font-size: 1em;
+}
 
 .rendered > :first-child,
 .notes > div > :first-child {
@@ -229,6 +361,7 @@ pre {
   border-radius: 2px;
   background: var(--vscode-textPreformat-background, transparent);
   color: var(--vscode-textPreformat-foreground, currentColor);
+  overflow-wrap: anywhere;
 }
 
 .rendered hr {
@@ -257,33 +390,17 @@ pre {
   font-size: 0.9em;
 }
 
-/* ---------------------------------------------------------- spec editor ----
-   Editing the specification re-renders with no model call, which is the point of
+/* ------------------------------------------------------------- spec editor -- */
+
+/* Editing the specification re-renders with no model call, which is the point of
    the feature. Collapsed by default because the common flow is compile, read,
    copy — the disclosure keeps the panel calm until editing is wanted. */
-
-.editor {
-  margin-top: 1.1rem;
-}
 
 .editor-header {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
   flex-wrap: wrap;
-}
-
-button.disclosure {
-  padding: 0.2rem 0;
-  border: none;
-  background: none;
-  color: var(--vscode-textLink-foreground);
-  text-decoration: underline;
-}
-
-button.disclosure:hover {
-  background: none;
-  color: var(--vscode-textLink-activeForeground);
 }
 
 .editor-hint {
@@ -309,7 +426,6 @@ button.disclosure:hover {
 .field input[type='text'],
 .field textarea {
   width: 100%;
-  box-sizing: border-box;
 }
 
 /* A collection: context entries, directives, constraints, notes. */
@@ -325,6 +441,7 @@ button.disclosure:hover {
   align-items: center;
   gap: 0.6rem;
   margin-bottom: 0.4rem;
+  flex-wrap: wrap;
 }
 
 .group-label {
@@ -339,7 +456,7 @@ button.disclosure:hover {
 }
 
 /* One entry: its control, then its reorder and remove buttons. Wraps rather than
-   overflowing, so the row survives a 320px panel (FR-023). */
+   overflowing, so the row survives a 320px panel. */
 .row {
   display: flex;
   align-items: flex-start;
@@ -350,21 +467,14 @@ button.disclosure:hover {
 
 .row > input[type='text'],
 .row > textarea {
-  flex: 1 1 12rem;
+  flex: 1 1 10rem;
   min-width: 0;
-  box-sizing: border-box;
 }
 
 .row-controls {
   display: inline-flex;
   gap: 0.2rem;
   flex: 0 0 auto;
-}
-
-button.mini {
-  padding: 0.1rem 0.4rem;
-  font-size: 0.9em;
-  line-height: 1.4;
 }
 
 /* A section or a note: a compound entry with its own nested collection. */
@@ -395,19 +505,46 @@ button.mini {
 }
 
 .invalid {
-  outline: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, currentColor));
+  outline: 2px solid
+    var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, currentColor));
   outline-offset: -1px;
 }
 
-/* A suggested shell command. Shown so the user can run it themselves — the
-   extension never executes a sign-in flow on their behalf. */
-.remedy {
-  margin-top: 0.5rem;
+/* ------------------------------------------------------------ narrow panel -- */
+
+/* A webview gets dragged narrow, and a three-way editor split is common. At this
+   width the row of controls stacks, so the spacer that pushes Compile to the
+   right would leave a gap in the middle of a wrapped line. */
+@media (max-width: 26rem) {
+  body {
+    padding: 0.6rem;
+  }
+
+  .spacer {
+    display: none;
+  }
+
+  .rendered,
+  pre,
+  .notes,
+  .empty {
+    padding: 0.6rem;
+  }
 }
 
-.remedy code {
-  font-family: var(--vscode-editor-font-family);
-  padding: 0.1rem 0.3rem;
-  border-radius: 2px;
-  background: var(--vscode-textCodeBlock-background, var(--vscode-editorWidget-background, transparent));
+/* ----------------------------------------------------------------- motion -- */
+
+/* FR-025. Nothing in this panel animates today: progress is reported as changing
+   text, which is information rather than decoration, and needs no spinner to
+   prove it is alive. This block exists so that stays true — anything added later
+   is suppressed for an operator who asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

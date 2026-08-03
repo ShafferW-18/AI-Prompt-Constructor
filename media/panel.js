@@ -38,6 +38,9 @@
     editorToggle: document.getElementById('editorToggle'),
     editor: document.getElementById('editor'),
     editorHint: document.getElementById('editorHint'),
+    panes: document.getElementById('panes'),
+    emptyState: document.getElementById('empty-state'),
+    example: document.getElementById('example'),
   };
 
   let presets = [];
@@ -122,6 +125,8 @@
     renderBlocks(el.notes, notes);
 
     el.outputWrap.hidden = false;
+    // Once there is a prompt on screen, the introduction has served its purpose.
+    el.emptyState.hidden = true;
     applyView();
   }
 
@@ -523,6 +528,14 @@
     el.editorToggle.setAttribute('aria-expanded', editorOpen ? 'true' : 'false');
     el.editorToggle.textContent = editorOpen ? 'Hide specification' : 'Edit specification';
     el.editorHint.hidden = !editorOpen;
+    // Two columns only while editing, and only where there is room — the media
+    // query decides the second half. A closed editor beside the prompt would leave
+    // an empty column holding one link.
+    if (editorOpen) {
+      el.panes.classList.add('editing');
+    } else {
+      el.panes.classList.remove('editing');
+    }
   }
 
   /** Mark the field the host named, and say why (FR-006). */
@@ -726,6 +739,16 @@
 
   el.viewContext.addEventListener('click', function () {
     vscode.postMessage({ type: 'viewContext' });
+  });
+
+  el.example.addEventListener('click', function () {
+    // SC-010: the example must compile unmodified, so this fills the box and runs
+    // it rather than leaving the operator to guess whether it is ready.
+    el.intent.value = el.example.textContent.trim();
+    persist();
+    clearMessage();
+    vscode.postMessage({ type: 'intentChanged', intent: el.intent.value });
+    vscode.postMessage({ type: 'compile' });
   });
 
   el.target.addEventListener('change', function () {

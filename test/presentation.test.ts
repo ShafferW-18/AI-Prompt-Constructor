@@ -156,6 +156,101 @@ describe('FR-028 — no colour originates from the panel', () => {
   });
 });
 
+describe('FR-023 to FR-025 — the mechanical half of the layout standard', () => {
+  const css = (): string => walkCss().map((f) => readFileSync(f, 'utf8')).join('\n');
+
+  it('declares no absolute width, which would break a 320px panel', () => {
+    // A fixed pixel width is the single most common way a panel stops fitting.
+    // Percentages, flex bases in rem, and grid minmax() all survive; `width: 480px`
+    // does not.
+    // Matched anywhere on the line, not just at its start: a rule written on one
+    // line — `.rendered { width: 480px; }` — must be caught too. That case slipped
+    // through the first version of this test, which is why the gate was checked by
+    // deliberately breaking it rather than assumed to work.
+    //
+    // The leading boundary keeps `border-width: 1px` out of scope, which is a
+    // legitimate hairline rather than a layout width.
+    const ABSOLUTE_WIDTH = /(?:^|[{;\s])(?:min-|max-)?width\s*:\s*[^;}]*\b\d+(?:\.\d+)?px\b/;
+
+    const offenders = walkCss().flatMap((full) => {
+      const label = relative(ROOT, full);
+      return readFileSync(full, 'utf8')
+        .split('\n')
+        .map((line, index) => ({ line, number: index + 1 }))
+        .filter(({ line }) => ABSOLUTE_WIDTH.test(stripTokenNames(line)))
+        .map(({ line, number }) => `${label}:${number}: ${line.trim()}`);
+    });
+
+    expect(
+      offenders,
+      `absolute widths:\n${offenders.join('\n')}\n\nUse relative units so the panel ` +
+        'holds at 320 CSS pixels and under editor zoom (FR-023, SC-006).',
+    ).toEqual([]);
+  });
+
+  it('sizes media-query breakpoints in relative units', () => {
+    // A px breakpoint ignores zoom, so a zoomed-in operator gets the wide layout in
+    // a narrow space — which is the failure FR-023 is about, arriving by a side
+    // door.
+    const breakpoints = [...css().matchAll(/@media[^{]*\(\s*(?:min|max)-width\s*:\s*([^)]+)\)/g)].map(
+      (m) => (m[1] ?? '').trim(),
+    );
+
+    expect(breakpoints.length, 'no responsive breakpoints found').toBeGreaterThan(0);
+    for (const value of breakpoints) {
+      expect(value, `breakpoint "${value}" is not in rem or em`).toMatch(/(?:rem|em)$/);
+    }
+  });
+
+  it('stops the page body scrolling sideways', () => {
+    // SC-006 is specific: wide content scrolls in its own container, the page never
+    // does. Both halves have to be present.
+    expect(css()).toMatch(/body\s*\{[^}]*overflow-x\s*:\s*hidden/);
+    expect(
+      (css().match(/overflow-x\s*:\s*auto/g) ?? []).length,
+      'no container is allowed to scroll, so wide content has nowhere to go',
+    ).toBeGreaterThan(0);
+  });
+
+  it('draws focus from the theme, on focus-visible', () => {
+    // FR-024. `:focus` alone would ring a button on mouse click; `:focus-visible`
+    // shows it for keyboard traversal, which is who the requirement is for.
+    expect(css()).toContain(':focus-visible');
+    expect(css()).toMatch(/:focus-visible[^{]*\{[^}]*--vscode-focusBorder/);
+  });
+
+  it('honours a request for reduced motion', () => {
+    // FR-025. Nothing animates today, so this is a guard rather than a fix — which
+    // is exactly when it is cheapest to add.
+    expect(css()).toMatch(/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/);
+  });
+
+  it('uses global border-box, so padding cannot widen a column', () => {
+    expect(css()).toMatch(/\*[^{]*\{[^}]*box-sizing\s*:\s*border-box/);
+  });
+});
+
+describe('FR-027 and SC-010 — the first-run state', () => {
+  const panelSource = readFileSync(
+    join(ROOT, 'src', 'extension', 'panel.ts'),
+    'utf8',
+  );
+
+  it('states what the panel does before anything is compiled', () => {
+    expect(panelSource).toContain('id="empty-state"');
+    expect(panelSource).toMatch(/class="empty-lead"/);
+  });
+
+  it('offers an example intent', () => {
+    expect(panelSource).toContain('id="example"');
+    // SC-010 requires the example to compile unmodified. Its text is the intent,
+    // so it has to read as a request rather than as a label like "Try me".
+    const example = /id="example"[^>]*>([^<]+)</.exec(panelSource)?.[1]?.trim() ?? '';
+    expect(example.length, 'the example is too short to be a real intent').toBeGreaterThan(20);
+    expect(example.split(/\s+/).length).toBeGreaterThan(3);
+  });
+});
+
 function walkCss(): string[] {
   const walk = (dir: string): string[] =>
     readdirSync(dir).flatMap((entry) => {

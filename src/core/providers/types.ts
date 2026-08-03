@@ -65,16 +65,27 @@ export interface CompileRemedy {
 export class CompileError extends Error {
   readonly kind: CompileErrorKind;
   readonly remedy: CompileRemedy | undefined;
+  /**
+   * Path of the offending field, when a failure is attributable to one — for
+   * example `sections[2].directives[0]`.
+   *
+   * Set by schema validation and undefined everywhere else. Naming the field in
+   * the message satisfies FR-006 on its own; carrying it as data is what lets the
+   * panel highlight the input the operator just broke, instead of recovering a
+   * path by parsing our own English sentence back apart.
+   */
+  readonly field: string | undefined;
 
   constructor(
     kind: CompileErrorKind,
     message: string,
-    options?: { cause?: unknown; remedy?: CompileRemedy },
+    options?: { cause?: unknown; remedy?: CompileRemedy; field?: string },
   ) {
     super(message, options);
     this.name = 'CompileError';
     this.kind = kind;
     this.remedy = options?.remedy;
+    this.field = options?.field;
   }
 
   static is(value: unknown): value is CompileError {

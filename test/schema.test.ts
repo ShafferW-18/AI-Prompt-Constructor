@@ -128,3 +128,113 @@ describe('PROMPT_SPEC_JSON_SCHEMA stays in sync with the published contract', ()
     }
   });
 });
+
+/**
+ * Feature 003 additions.
+ *
+ * The validator now guards two boundaries. Model output arrives from a provider;
+ * an edited specification arrives from the panel. FR-005 requires the *rules* to
+ * be identical, which is guaranteed structurally here by it being the same
+ * function — these tests exist to keep the two framings from drifting apart, and
+ * to pin the structured field path FR-006 depends on.
+ */
+describe('parsePromptSpec — operator edits (feature 003)', () => {
+  function failureFor(value: unknown, options?: { subject?: string }): CompileError {
+    try {
+      parsePromptSpec(value, options);
+      throw new Error('expected parsePromptSpec to throw, but it returned');
+    } catch (e) {
+      if (!CompileError.is(e)) throw e;
+      return e;
+    }
+  }
+
+  it('carries the offending field path as data, not only in prose', () => {
+    // FR-006: the panel highlights the input the operator broke. Recovering this
+    // path by parsing our own English message back apart would be string surgery.
+    expect(failureFor(validSpec({ role: '   ' })).field).toBe('role');
+    expect(failureFor(validSpec({ title: '' })).field).toBe('title');
+  });
+
+  it('names a nested path precisely enough to highlight one directive', () => {
+    const spec = validSpec();
+    const broken = {
+      ...spec,
+      sections: [spec.sections[0], { heading: 'Second', directives: ['ok', 42] }],
+    };
+    // Index 1 of section 1 — not merely "sections". This is the precision the
+    // panel needs to highlight one input rather than the whole editor.
+    expect(failureFor(broken).field).toBe('sections[1].directives[1]');
+  });
+
+  it('tolerates a blank entry inside an array, by design', () => {
+    // Feature 001 requires the mandatory scalars to be non-empty and requires at
+    // least one directive per section, but does NOT require each directive to be
+    // non-blank. Left that way deliberately: a blank directive renders as an
+    // empty bullet, which is visible and cosmetic, and failing a 43s compile over
+    // one is the wrong trade. Pinned here so the leniency is a decision on record
+    // rather than an oversight someone later "fixes" without noticing the cost.
+    const spec = validSpec({ sections: [{ heading: 'Only', directives: ['real', ''] }] });
+    expect(parsePromptSpec(spec).sections[0]?.directives).toEqual(['real', '']);
+    expect(parsePromptSpec(validSpec({ context: [''] })).context).toEqual(['']);
+  });
+
+  it('attributes an emptied section list to sections', () => {
+    expect(failureFor(validSpec({ sections: [] })).field).toBe('sections');
+  });
+
+  it('attributes a section left with no directives to that section', () => {
+    const broken = validSpec({ sections: [{ heading: 'Only', directives: [] }] });
+    expect(failureFor(broken).field).toBe('sections[0].directives');
+  });
+
+  it('leaves field undefined when no single field is at fault', () => {
+    // "the response was not a JSON object" is not attributable to a path, and
+    // inventing one would make the panel highlight something arbitrary.
+    expect(failureFor('not an object').field).toBeUndefined();
+    expect(failureFor([]).field).toBeUndefined();
+  });
+
+  it('reframes the failure for an operator without changing the rule', () => {
+    const modelFailure = failureFor(validSpec({ role: '' }));
+    const editFailure = failureFor(validSpec({ role: '' }), { subject: 'That edit is no good' });
+
+    expect(modelFailure.message).toMatch(/^The model returned output/);
+    expect(editFailure.message).toMatch(/^That edit is no good/);
+
+    // Same rule, same kind, same field — only the framing differs.
+    expect(editFailure.kind).toBe(modelFailure.kind);
+    expect(editFailure.field).toBe(modelFailure.field);
+    expect(editFailure.message.split(': ').slice(1).join(': ')).toBe(
+      modelFailure.message.split(': ').slice(1).join(': '),
+    );
+  });
+
+  it('defaults to the model framing, so no existing caller changes', () => {
+    expect(failureFor(validSpec({ task: '' })).message).toMatch(
+      /^The model returned output that is not a usable prompt specification/,
+    );
+  });
+
+  it('accepts an edited specification that is still structurally valid', () => {
+    const edited = validSpec({ role: 'You are a Principal Engineer.' });
+    expect(parsePromptSpec(edited, { subject: 'irrelevant' })).toEqual(edited);
+  });
+
+  it('survives hostile input that no webview would legitimately send', () => {
+    // The webview is a trust boundary (contracts/panel-protocol.contract.md § 1),
+    // so these must fail cleanly as CompileError rather than crash.
+    for (const hostile of [null, undefined, 42, 'string', [], () => {}, new Date()]) {
+      expect(failureFor(hostile).kind).toBe('malformed-output');
+    }
+  });
+
+  it('is not confused by a prototype-polluting key', () => {
+    const parsed = JSON.parse('{"__proto__": {"polluted": true}}') as Record<string, unknown>;
+    const hostile = { ...validSpec(), ...parsed };
+    // Whatever else happens, nothing leaks onto Object.prototype.
+    const result = parsePromptSpec(hostile) as unknown as Record<string, unknown>;
+    expect(result.polluted).toBeUndefined();
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});

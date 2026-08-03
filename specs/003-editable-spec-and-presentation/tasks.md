@@ -77,7 +77,7 @@ reducer returns effects as data precisely so this holds (research D15).
 - [x] T019 [US1] Display `editRejected` inline against the offending field in `media/panel.js` using the `field` path, and clear it when the field becomes valid again (FR-006)
 - [x] T020 [US1] Perform the `confirm-replace` effect in `src/extension/panel.ts` as a modal warning, and feed the answer back as an inbound message so the reducer stays pure (FR-008)
 - [x] T053 [US1] Confirm edits survive panel hide and reveal, and assert it in `test/panelState.test.ts` by showing the retained specification is held in state rather than reconstructed from the webview. `retainContextWhenHidden` is already set, so this is expected to work — but nothing currently proves it, and an untested "it should already work" is how FR-007 would quietly break (FR-007, US1 scenario 5). *Added by `/speckit-analyze`, which found this the only functional requirement with no task.*
-- [ ] T021 [US1] Execute Scenarios 1 and 2 of [quickstart.md](./quickstart.md) in the Extension Development Host, confirming by output-channel inspection that **zero model requests** occur during editing (SC-001, SC-002)
+- [x] T021 [US1] Execute Scenarios 1 and 2 of [quickstart.md](./quickstart.md) in the Extension Development Host, confirming by output-channel inspection that **zero model requests** occur during editing (SC-001, SC-002) *Validated 2026-08-03 in the installed 0.3.0 build. First-run state, example compiling unmodified, field edits, continuous typing without caret loss, reorder with focus following the moved row, invalid edit marking the field while the previous prompt stayed on screen, recovery without recompiling, and the replace warning. Output channel stayed silent throughout editing — the absence of a compile line is the proof of SC-001 and SC-002.*
 
 **Checkpoint**: the 43.3s round trip for an adjustment is gone. This is the feature.
 
@@ -94,7 +94,7 @@ reducer returns effects as data precisely so this holds (research D15).
 - [x] T024 [US2] Handle `retarget` in `src/core/panelState.ts`: call the freshness function, emit `rerendered` for the free case advancing `renderedTarget` only, emit `stale` with the capability-framed detail otherwise, and **never re-render across a surface change**. Mark stale on intent edit too (FR-010, FR-011, FR-013)
 - [x] T025 [US2] Clear staleness when a compile completes, in `src/core/panelState.ts`, and assert it in `test/panelState.test.ts` (FR-012)
 - [x] T026 [US2] Render the stale marker in `media/panel.js` as a callout carrying the reason and a recompile action, visually distinct from an error — stale is not a failure (FR-011, FR-012)
-- [ ] T027 [US2] Execute Scenario 3 of [quickstart.md](./quickstart.md), including step 4: read the stale prompt and confirm it instructs the model to read files, which is why re-rendering it for a browser chat would have been wrong
+- [x] T027 [US2] Execute Scenario 3 of [quickstart.md](./quickstart.md), including step 4: read the stale prompt and confirm it instructs the model to read files, which is why re-rendering it for a browser chat would have been wrong *Validated 2026-08-03. Same-surface switch re-rendered with no compile line; cross-surface switch was marked and not re-rendered.*
 
 **Checkpoint**: the correctness hole is closed and 6 of 28 target switches are free.
 
@@ -112,7 +112,7 @@ reducer returns effects as data precisely so this holds (research D15).
 - [x] T031 [P] [US3] Create `test/display.test.ts` asserting: every construct `render.ts` emits parses into a block; text content round-trips without loss; heading depth never exceeds 3, so a future renderer emitting `####` fails the build; and the T004 fixture's `<b>markup</b>`, tag-like text, literal `---`, and code span all survive as **literal text** (FR-017)
 - [x] T032 [US3] Include the `DisplayDocument` in `result` and `rerendered` from `src/core/panelState.ts`, alongside the exact markdown (`contracts/panel-protocol.contract.md`)
 - [x] T033 [US3] Render `DisplayBlock` values to DOM in `media/panel.js` using `createElement` and `textContent` exclusively, with the notes region visually separated from the prompt body, and add a rendered/source view toggle. Copy is unaffected by the toggle (FR-015, FR-016, FR-018)
-- [ ] T034 [US3] Execute Scenario 4 of [quickstart.md](./quickstart.md), including step 6: confirm via webview developer tools that displaying a prompt containing a remote image reference produces **zero network requests** (SC-009)
+- [x] T034 [US3] Execute Scenario 4 of [quickstart.md](./quickstart.md), including step 6: confirm via webview developer tools that displaying a prompt containing a remote image reference produces **zero network requests** (SC-009) *Validated 2026-08-03. Document rendering, separated notes region, `<context>` surviving as literal text, and byte-identical Copy from both views.*
 
 **Checkpoint**: the output reads as a document; the clipboard still carries the artifact.
 
@@ -128,7 +128,7 @@ reducer returns effects as data precisely so this holds (research D15).
 - [x] T036 [P] [US4] Create `test/stageLabel.test.ts` asserting the map is total at runtime as well as at the type level — a `Record` can be satisfied by a placeholder — and that every label is non-empty and distinct
 - [x] T037 [US4] Emit `stage` messages from `src/extension/panel.ts` for the two host phases and from the engine's existing `onStage` callback, sending identifier and label together so the webview holds no mapping of its own. **No synthesized sub-progress** inside the model call (FR-019, FR-021, `contracts/panel-protocol.contract.md` § 6)
 - [x] T038 [US4] Display the current stage alongside elapsed time in `media/panel.js`, retaining the last stage reached when a compile stalls, fails, or is cancelled, and stopping cleanly when it ends (FR-019, FR-020)
-- [ ] T039 [US4] Execute Scenario 5 of [quickstart.md](./quickstart.md), including the timeout case that proves the last stage survives a stall, **and the cancellation case** — FR-020 names stall, failure, and cancellation, and cancellation is the one a timeout test does not exercise (SC-005, FR-020)
+- [ ] T039 [US4] Execute Scenario 5 of [quickstart.md](./quickstart.md), including the timeout case that proves the last stage survives a stall, **and the cancellation case** — FR-020 names stall, failure, and cancellation, and cancellation is the one a timeout test does not exercise (SC-005, FR-020) ***Partially validated 2026-08-03**: stage names displayed in order during a real compile and matched the output channel. Still outstanding: the timeout case and the cancellation case, which prove the last stage survives per FR-020.*
 
 **Checkpoint**: the dominant cost of the daily backend is legible.
 
@@ -145,7 +145,7 @@ reducer returns effects as data precisely so this holds (research D15).
 - [x] T042 [US5] Add focus indicators drawn from `--vscode-focusBorder` to every interactive control in `media/panel.css`, and a `prefers-reduced-motion: reduce` block suppressing every transition that conveys no information (FR-024, FR-025)
 - [x] T043 [US5] Add the first-run state to `media/panel.js` and `src/extension/panel.ts`: one line stating what the panel does and an example intent that **compiles successfully unmodified** (FR-027, SC-010)
 - [x] T044 [US5] Make the status region an `aria-live` region in `media/panel.js` so compile completion and failure are announced, and check tab order matches visual layout after the Phase 7 restructure (FR-024, FR-026)
-- [ ] T045 [US5] Execute Scenario 6 of [quickstart.md](./quickstart.md) in full — Default Light+, Default Dark+, one high-contrast theme, 320px, zoom, keyboard-only traversal including reordering, reduced motion, and a screen reader (SC-006, SC-007, SC-010)
+- [ ] T045 [US5] Execute Scenario 6 of [quickstart.md](./quickstart.md) in full — Default Light+, Default Dark+, one high-contrast theme, 320px, zoom, keyboard-only traversal including reordering, reduced motion, and a screen reader (SC-006, SC-007, SC-010) ***Partially validated 2026-08-03**: light, dark and high-contrast themes, narrow and wide layout, zoom, and keyboard traversal including the reorder controls. Still outstanding: reduced motion, and the screen-reader announcement of completion and failure (FR-026).*
 
 **Checkpoint**: presentable. This is the state worth screenshotting for a listing.
 
@@ -154,7 +154,7 @@ reducer returns effects as data precisely so this holds (research D15).
 ## Phase 8: Polish & Cross-Cutting
 
 - [x] T046 Execute Scenario 7 of [quickstart.md](./quickstart.md), **including deliberately breaking each gate** to confirm it bites: add a hex colour, add an `innerHTML`, add a remote CSP origin, and check each fails `npm run check` before reverting. A gate nobody has seen fail is a gate nobody knows works. *Verified 2026-08-03 — all six gates fail correctly when broken and pass when restored: hex colour outside a fallback, hex colour **inside** a `var()` fallback (which confirms the FR-028 amendment took effect), `innerHTML` in the webview, a remote `https:` origin in the CSP, an absolute `width` in px, and a px media-query breakpoint. Breaking the width gate exposed a real weakness — it only matched declarations at the start of a line, so a one-line rule slipped through — now fixed. The persistence half of Scenario 7 needs a GUI and is T048.*
-- [ ] T047 Verify SC-001 by measurement rather than assumption: edit each field type and confirm from the output channel that no model request occurs and the update is well under 1s. Amend the criterion in `spec.md` if reality disagrees rather than quietly missing it
+- [x] T047 Verify SC-001 by measurement rather than assumption: edit each field type and confirm from the output channel that no model request occurs and the update is well under 1s. Amend the criterion in `spec.md` if reality disagrees rather than quietly missing it *Validated 2026-08-03 by output-channel inspection during the T021 pass: editing issued zero model requests and updated well inside 1s.*
 - [ ] T048 Confirm nothing is persisted (Principle V): compile, edit, close the panel, reopen, and confirm an empty panel. Reuse across sessions is feature 004
 - [x] T049 [P] Update `README.md` for editing and re-rendering, free versus stale target switching with the surface explanation, the rendered/source views, and stage progress. Correct the existing claim that a target change re-renders freely — it is true only within a surface
 - [x] T050 [P] Add the 0.3.0 entry to `CHANGELOG.md` and bump `version` in `package.json`

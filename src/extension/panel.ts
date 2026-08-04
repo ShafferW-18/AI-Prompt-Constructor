@@ -1,5 +1,16 @@
 import * as vscode from 'vscode';
-import { compilePrompt } from '../core/compile.js';
+import { buildCompletionRequest, compilePrompt } from '../core/compile.js';
+import {
+  AttachmentError,
+  attachmentFingerprint,
+  createAttachment,
+  createAttachmentBatch,
+} from '../core/contextAttachments.js';
+import type {
+  AttachmentCapture,
+  ContextAttachment,
+  ContextAttachmentKind,
+} from '../core/contextAttachments.js';
 import { CompileError } from '../core/providers/types.js';
 import { formatRepoContext } from '../core/repo.js';
 import { createPanelState, reduce } from '../core/panelState.js';
@@ -38,11 +49,18 @@ export class PromptPanel {
   private inFlight: AbortController | undefined;
   private state: PanelState;
   private readonly libraryStore: PromptLibraryStore;
+  /** The editor remains the attachment source after focus moves into the webview. */
+  private lastActiveTextEditor: vscode.TextEditor | undefined;
 
   static show(context: vscode.ExtensionContext, intent?: string): void {
-    const column = vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.One;
+    // Capture this before revealing or creating the webview moves focus away from
+    // the source editor. Attachment buttons run later, when activeTextEditor may
+    // legitimately be undefined even though a file tab is open.
+    const sourceEditor = vscode.window.activeTextEditor;
+    const column = sourceEditor?.viewColumn ?? vscode.ViewColumn.One;
 
     if (PromptPanel.current) {
+      PromptPanel.current.rememberEditor(sourceEditor);
       PromptPanel.current.panel.reveal(column);
       if (intent !== undefined) {
         PromptPanel.current.setIntent(intent);
@@ -61,16 +79,18 @@ export class PromptPanel {
       },
     );
 
-    PromptPanel.current = new PromptPanel(panel, context, intent);
+    PromptPanel.current = new PromptPanel(panel, context, intent, sourceEditor);
   }
 
   private constructor(
     panel: vscode.WebviewPanel,
     context: vscode.ExtensionContext,
     intent: string | undefined,
+    sourceEditor: vscode.TextEditor | undefined,
   ) {
     this.panel = panel;
     this.context = context;
+    this.lastActiveTextEditor = sourceEditor;
     this.libraryStore = new PromptLibraryStore(context.globalState);
     const storedLibrary = this.libraryStore.read();
 
@@ -87,7 +107,10 @@ export class PromptPanel {
 
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
     this.panel.webview.onDidReceiveMessage(
-      (message: InboundMessage) => this.dispatch(message),
+      (message: unknown) => {
+        const inbound = webviewMessage(message);
+        if (inbound) this.dispatch(inbound);
+      },
       null,
       this.disposables,
     );
@@ -109,6 +132,30 @@ export class PromptPanel {
       null,
       this.disposables,
     );
+
+    vscode.workspace.onDidChangeTextDocument(
+      (event) => {
+        this.dispatch({
+          type: 'attachmentSourceChanged',
+          sourceUri: event.document.uri.toString(),
+          documentVersion: event.document.version,
+        });
+      },
+      null,
+      this.disposables,
+    );
+
+    vscode.window.onDidChangeActiveTextEditor(
+      (editor) => this.rememberEditor(editor),
+      null,
+      this.disposables,
+    );
+  }
+
+  private rememberEditor(editor: vscode.TextEditor | undefined): void {
+    // Undefined means focus moved to the panel or another non-editor surface. It
+    // must not erase the source the operator was just looking at.
+    if (editor) this.lastActiveTextEditor = editor;
   }
 
   /** Resolve what would compile next and push it to the webview. */
@@ -146,7 +193,7 @@ export class PromptPanel {
   private async perform(effect: PanelEffect): Promise<void> {
     switch (effect.kind) {
       case 'start-compile':
-        await this.compile(effect.intent, effect.targetId, effect.grounding);
+        await this.compile(effect.intent, effect.targetId, effect.grounding, effect.attachments);
         return;
 
       case 'abort-compile':
@@ -173,6 +220,23 @@ export class PromptPanel {
 
       case 'show-collected-context':
         await this.showCollectedContext();
+        return;
+
+      case 'capture-attachment':
+        await this.captureAttachment(effect.requestId, effect.attachmentKind, effect.refresh);
+        return;
+
+      case 'capture-files':
+        await this.captureFiles(effect.requestId);
+        return;
+
+      case 'inspect-request':
+        await this.inspectRequest(
+          effect.intent,
+          effect.targetId,
+          effect.grounding,
+          effect.attachments,
+        );
         return;
 
       case 'confirm-replace': {
@@ -338,6 +402,159 @@ export class PromptPanel {
     await vscode.window.showTextDocument(doc, { preview: true, preserveFocus: false });
   }
 
+  private displayPath(uri: vscode.Uri): string {
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    if (!folder) return uri.scheme === 'untitled' ? uri.path || 'Untitled' : uri.toString();
+    const relative = vscode.workspace.asRelativePath(uri, false).replace(/\\/g, '/');
+    return (vscode.workspace.workspaceFolders?.length ?? 0) > 1
+      ? `${folder.name}/${relative}`
+      : relative;
+  }
+
+  private async captureAttachment(
+    requestId: number,
+    kind: ContextAttachmentKind,
+    refresh: ContextAttachment | undefined,
+  ): Promise<void> {
+    try {
+      let document: vscode.TextDocument;
+      let selection: vscode.Selection | undefined;
+
+      if (refresh) {
+        document = await vscode.workspace.openTextDocument(vscode.Uri.parse(refresh.sourceUri));
+        if (kind === 'selection' && refresh.range) {
+          selection = new vscode.Selection(
+            refresh.range.start.line,
+            refresh.range.start.character,
+            refresh.range.end.line,
+            refresh.range.end.character,
+          );
+        }
+      } else {
+        const editor = vscode.window.activeTextEditor ?? this.lastActiveTextEditor;
+        if (!editor) throw new AttachmentError('Open a text editor before attaching context.');
+        document = editor.document;
+        selection = kind === 'selection' ? editor.selection : undefined;
+      }
+
+      if (kind === 'selection' && (!selection || selection.isEmpty)) {
+        throw new AttachmentError('Select the source you want to attach, then try again.');
+      }
+
+      const content = selection ? document.getText(selection) : document.getText();
+      const capture: AttachmentCapture = {
+        id: refresh?.id ?? kind,
+        kind,
+        sourceUri: document.uri.toString(),
+        displayPath: this.displayPath(document.uri),
+        languageId: document.languageId,
+        content,
+        documentVersion: document.version,
+        ...(selection
+          ? {
+              range: {
+                start: { line: selection.start.line, character: selection.start.character },
+                end: { line: selection.end.line, character: selection.end.character },
+              },
+            }
+          : {}),
+      };
+      const attachment = createAttachment(capture, this.state.attachments);
+      this.dispatch({ type: 'attachmentCaptured', requestId, attachment });
+    } catch (error) {
+      this.dispatch({
+        type: 'attachmentFailed',
+        requestId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  private async captureFiles(requestId: number): Promise<void> {
+    try {
+      const uris = await vscode.window.showOpenDialog({
+        canSelectFiles: true,
+        canSelectFolders: false,
+        canSelectMany: true,
+        openLabel: 'Attach files',
+        title: 'Attach source files',
+      });
+      if (!uris || uris.length === 0) return;
+
+      const captures: AttachmentCapture[] = [];
+      for (const uri of uris) {
+        const document = await vscode.workspace.openTextDocument(uri);
+        captures.push({
+          id: `file:${uri.toString()}`,
+          kind: 'file',
+          sourceUri: uri.toString(),
+          displayPath: this.displayPath(uri),
+          languageId: document.languageId,
+          content: document.getText(),
+          documentVersion: document.version,
+        });
+      }
+
+      const attachments = createAttachmentBatch(captures, this.state.attachments);
+      this.dispatch({ type: 'attachmentsCaptured', requestId, attachments });
+    } catch (error) {
+      this.dispatch({
+        type: 'attachmentFailed',
+        requestId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  private async inspectRequest(
+    intent: string,
+    targetId: string,
+    grounding: boolean,
+    attachments: readonly ContextAttachment[],
+  ): Promise<void> {
+    try {
+      const preset = resolvePreset(targetId);
+      const provider = await resolveProvider(this.context);
+      const repo = grounding ? await collectRepoContext() : undefined;
+      const request = buildCompletionRequest(
+        { intent, target: preset.target, repo, attachments },
+        provider.capabilities,
+      );
+      const content = [
+      '# Canonical completion request',
+      '',
+      `Backend: ${provider.label}`,
+      `Target: ${preset.label}`,
+      '',
+      'This is the exact system and message text the core will supply when these inputs compile.',
+      'Provider-specific HTTP, editor API, or CLI framing is not shown.',
+      '',
+      '## System',
+      '',
+      request.system,
+      '',
+      '## Messages',
+      '',
+      JSON.stringify(request.messages, null, 2),
+      '',
+      '## Options',
+      '',
+      JSON.stringify(
+        { maxTokens: request.maxTokens, jsonSchema: request.jsonSchema ?? null },
+        null,
+        2,
+      ),
+      ].join('\n');
+      await this.panel.webview.postMessage({ type: 'requestInspection', content });
+    } catch (error) {
+      this.dispatch({
+        type: 'attachmentFailed',
+        requestId: this.state.attachmentCaptureId,
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   /**
    * Report a phase.
    *
@@ -349,7 +566,12 @@ export class PromptPanel {
     log(`stage: ${stage}`);
   }
 
-  private async compile(intent: string, targetId: string, grounding: boolean): Promise<void> {
+  private async compile(
+    intent: string,
+    targetId: string,
+    grounding: boolean,
+    attachments: readonly ContextAttachment[],
+  ): Promise<void> {
     this.inFlight?.abort();
     const controller = new AbortController();
     this.inFlight = controller;
@@ -388,6 +610,7 @@ export class PromptPanel {
           intent,
           target: preset.target,
           repo,
+          attachments,
           signal: controller.signal,
           timeoutMs: budget,
           onStage: (s) => this.stage(s),
@@ -419,7 +642,8 @@ export class PromptPanel {
             ? ` · ${repo.totalFilesScanned.toLocaleString('en-US')} files scanned${
                 repo.truncated ? ' (truncated — raise grounding.maxFiles)' : ''
               }`
-            : '',
+              : '',
+          attachmentFingerprint: attachmentFingerprint(attachments),
         },
       });
     } catch (e) {
@@ -479,13 +703,25 @@ export class PromptPanel {
       <label class="inline checkbox" title="Let the compiled prompt cite real paths from this workspace.">
         <input type="checkbox" id="grounding"> Use workspace context
       </label>
-      <button id="viewContext" class="link">View</button>
+      <button id="viewContext" class="link">Inspect request</button>
       <span class="spacer"></span>
       <button id="compile" class="primary">Compile</button>
       <button id="cancel" hidden>Cancel</button>
     </div>
 
     <p id="blurb" class="blurb"></p>
+
+    <section class="attachments-panel" aria-labelledby="attachmentsLabel">
+      <div class="attachments-head">
+        <span id="attachmentsLabel" class="eyebrow">Explicit context</span>
+        <button id="attachSelection">Attach selection</button>
+        <button id="attachFile">Attach current file</button>
+        <button id="attachFiles">Attach files…</button>
+        <button id="inspectRequest" class="link">Inspect request</button>
+      </div>
+      <p class="attachments-hint">Source is captured once, sent only to the configured model, and never saved with prompts.</p>
+      <div id="attachments" class="attachments"></div>
+    </section>
 
     <!-- What will compile this, before it runs. The two axes are different things:
          "Paste into" above is the destination; this is the engine. -->
@@ -522,6 +758,13 @@ export class PromptPanel {
        both completion and failure (FR-026). -->
   <div id="message" class="message" role="status" aria-live="polite" hidden></div>
   <div id="stale" class="message stale" role="status" aria-live="polite" hidden></div>
+  <section id="inspection" class="zone inspection" hidden>
+    <div class="inspection-head">
+      <strong>Canonical completion request</strong>
+      <button id="closeInspection">Close</button>
+    </div>
+    <pre id="inspectionContent"></pre>
+  </section>
 
   <!-- Zone 2, before anything is compiled: what this does, and one click to see it
        (FR-027). The example must compile unmodified — that is SC-010. -->
@@ -590,4 +833,19 @@ function nonce(): string {
     out += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return out;
+}
+
+const WEBVIEW_MESSAGE_TYPES = new Set([
+  'ready', 'compile', 'cancel', 'copy', 'copyText', 'viewContext', 'showLog', 'addKey',
+  'intentChanged', 'groundingChanged', 'retarget', 'setView', 'editSpec', 'replaceAnswer',
+  'chooseBackend', 'chooseModel', 'openSettings', 'savePrompt', 'savePromptAs', 'loadPrompt',
+  'renamePrompt', 'deletePrompt', 'loadAnswer', 'attachSelection', 'attachCurrentFile', 'attachFiles',
+  'refreshAttachment', 'removeAttachment', 'inspectRequest',
+]);
+
+function webviewMessage(value: unknown): InboundMessage | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const type = (value as { type?: unknown }).type;
+  if (typeof type !== 'string' || !WEBVIEW_MESSAGE_TYPES.has(type)) return undefined;
+  return value as InboundMessage;
 }

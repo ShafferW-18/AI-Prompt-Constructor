@@ -37,6 +37,16 @@ import { parseDisplayDocument } from './display.js';
 import type { DisplayDocument } from './display.js';
 import { emptyPromptLibrary } from './promptLibrary.js';
 import type { PromptLibrary, SavedPrompt, SavedPromptContent } from './promptLibrary.js';
+import {
+  attachmentFingerprint,
+  attachmentSummary,
+  replaceAttachment,
+} from './contextAttachments.js';
+import type {
+  AttachmentSummary,
+  ContextAttachment,
+  ContextAttachmentKind,
+} from './contextAttachments.js';
 import { renderPromptParts } from './render.js';
 import { EDIT_SUBJECT, parsePromptSpec } from './schema.js';
 import type { PromptSpec } from './schema.js';
@@ -123,6 +133,7 @@ export interface RetainedPrompt {
   modelId: string;
   /** Trailing status detail, e.g. grounding summary. */
   groundedNote: string;
+  attachmentFingerprint: string;
 }
 
 export interface PanelState {
@@ -144,6 +155,8 @@ export interface PanelState {
   loadedPromptId: string | undefined;
   libraryBusy: boolean;
   pendingLoad: { id: string; fingerprint: string } | undefined;
+  attachments: ContextAttachment[];
+  attachmentCaptureId: number;
 }
 
 export interface CompileOutcome {
@@ -153,6 +166,7 @@ export interface CompileOutcome {
   providerLabel: string;
   modelId: string;
   groundedNote: string;
+  attachmentFingerprint?: string | undefined;
 }
 
 export type InboundMessage =
@@ -168,6 +182,16 @@ export type InboundMessage =
    */
   | { type: 'copyText'; text: string }
   | { type: 'viewContext' }
+  | { type: 'attachSelection' }
+  | { type: 'attachCurrentFile' }
+  | { type: 'attachFiles' }
+  | { type: 'refreshAttachment'; id: string }
+  | { type: 'removeAttachment'; id: string }
+  | { type: 'inspectRequest' }
+  | { type: 'attachmentCaptured'; requestId: number; attachment: ContextAttachment }
+  | { type: 'attachmentsCaptured'; requestId: number; attachments: ContextAttachment[] }
+  | { type: 'attachmentSourceChanged'; sourceUri: string; documentVersion: number }
+  | { type: 'attachmentFailed'; requestId: number; message: string }
   | { type: 'showLog' }
   | { type: 'addKey' }
   | { type: 'intentChanged'; intent: string }
@@ -261,6 +285,9 @@ export type OutboundMessage =
   | { type: 'libraryNotice'; message: string; error: boolean }
   | { type: 'setIntent'; intent: string }
   | { type: 'setTarget'; targetId: string }
+  | { type: 'attachments'; entries: AttachmentSummary[] }
+  | { type: 'attachmentNotice'; message: string; error: boolean }
+  | { type: 'requestInspection'; content: string }
   | {
       type: 'error';
       kind: CompileErrorKind;
@@ -271,12 +298,32 @@ export type OutboundMessage =
     };
 
 export type PanelEffect =
-  | { kind: 'start-compile'; intent: string; targetId: string; grounding: boolean }
+  | {
+      kind: 'start-compile';
+      intent: string;
+      targetId: string;
+      grounding: boolean;
+      attachments: readonly ContextAttachment[];
+    }
   | { kind: 'abort-compile' }
   | { kind: 'copy'; text: string }
   | { kind: 'show-log' }
   | { kind: 'prompt-for-key' }
   | { kind: 'show-collected-context' }
+  | {
+      kind: 'capture-attachment';
+      requestId: number;
+      attachmentKind: ContextAttachmentKind;
+      refresh: ContextAttachment | undefined;
+    }
+  | { kind: 'capture-files'; requestId: number }
+  | {
+      kind: 'inspect-request';
+      intent: string;
+      targetId: string;
+      grounding: boolean;
+      attachments: readonly ContextAttachment[];
+    }
   /** Ask before a recompile discards hand-made edits (FR-008). */
   | { kind: 'confirm-replace' }
   /** Open the editor's own picker for the compiling backend (004 FR-006). */
@@ -341,7 +388,13 @@ export function createPanelState(init: PanelInit): PanelState {
     loadedPromptId: undefined,
     libraryBusy: false,
     pendingLoad: undefined,
+    attachments: [],
+    attachmentCaptureId: 0,
   };
+}
+
+function attachmentsMessage(state: PanelState): OutboundMessage {
+  return { type: 'attachments', entries: state.attachments.map(attachmentSummary) };
 }
 
 function libraryMessage(state: PanelState): OutboundMessage {
@@ -474,6 +527,7 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
       // result repopulates the editor from the side that actually owns the data.
       outbound.push({ type: 'backend', backend: state.backend });
       outbound.push(libraryMessage(state));
+      outbound.push(attachmentsMessage(state));
 
       if (state.retained !== undefined) {
         outbound.push({
@@ -532,7 +586,128 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
         : { state, outbound: [], effects: [{ kind: 'copy', text: message.text }] };
 
     case 'viewContext':
-      return { state, outbound: [], effects: [{ kind: 'show-collected-context' }] };
+      return {
+        state,
+        outbound: [],
+        effects: [
+          {
+            kind: 'inspect-request',
+            intent: state.intent,
+            targetId: state.targetId,
+            grounding: state.grounding,
+            attachments: [...state.attachments],
+          },
+        ],
+      };
+
+    case 'inspectRequest':
+      return {
+        state,
+        outbound: [],
+        effects: [
+          {
+            kind: 'inspect-request',
+            intent: state.intent,
+            targetId: state.targetId,
+            grounding: state.grounding,
+            attachments: [...state.attachments],
+          },
+        ],
+      };
+
+    case 'attachSelection': {
+      const requestId = state.attachmentCaptureId + 1;
+      return {
+        state: { ...state, attachmentCaptureId: requestId },
+        outbound: [],
+        effects: [
+          { kind: 'capture-attachment', requestId, attachmentKind: 'selection', refresh: undefined },
+        ],
+      };
+    }
+
+    case 'attachCurrentFile': {
+      const requestId = state.attachmentCaptureId + 1;
+      return {
+        state: { ...state, attachmentCaptureId: requestId },
+        outbound: [],
+        effects: [
+          { kind: 'capture-attachment', requestId, attachmentKind: 'current-file', refresh: undefined },
+        ],
+      };
+    }
+
+    case 'attachFiles': {
+      const requestId = state.attachmentCaptureId + 1;
+      return {
+        state: { ...state, attachmentCaptureId: requestId },
+        outbound: [],
+        effects: [{ kind: 'capture-files', requestId }],
+      };
+    }
+
+    case 'refreshAttachment': {
+      const current = state.attachments.find((attachment) => attachment.id === message.id);
+      const requestId = state.attachmentCaptureId + 1;
+      return current
+        ? {
+            state: { ...state, attachmentCaptureId: requestId },
+            outbound: [],
+            effects: [
+              { kind: 'capture-attachment', requestId, attachmentKind: current.kind, refresh: current },
+            ],
+          }
+        : noChange(state);
+    }
+
+    case 'removeAttachment': {
+      const attachments = state.attachments.filter((attachment) => attachment.id !== message.id);
+      if (attachments.length === state.attachments.length) {
+        return noChange({ ...state, attachmentCaptureId: state.attachmentCaptureId + 1 });
+      }
+      return attachmentChange({
+        ...state,
+        attachments,
+        attachmentCaptureId: state.attachmentCaptureId + 1,
+      });
+    }
+
+    case 'attachmentCaptured': {
+      if (message.requestId !== state.attachmentCaptureId) return noChange(state);
+      const attachments = replaceAttachment(state.attachments, message.attachment);
+      return attachmentChange({ ...state, attachments });
+    }
+
+    case 'attachmentsCaptured': {
+      if (message.requestId !== state.attachmentCaptureId) return noChange(state);
+      return attachmentChange({ ...state, attachments: message.attachments });
+    }
+
+    case 'attachmentSourceChanged': {
+      let changed = false;
+      const attachments = state.attachments.map((attachment) => {
+        if (
+          attachment.sourceUri === message.sourceUri &&
+          attachment.documentVersion !== message.documentVersion &&
+          !attachment.stale
+        ) {
+          changed = true;
+          return { ...attachment, stale: true };
+        }
+        return attachment;
+      });
+      if (!changed) return noChange(state);
+      const next = { ...state, attachments };
+      return { state: next, outbound: [attachmentsMessage(next)], effects: [] };
+    }
+
+    case 'attachmentFailed':
+      if (message.requestId !== state.attachmentCaptureId) return noChange(state);
+      return {
+        state,
+        outbound: [{ type: 'attachmentNotice', message: message.message, error: true }],
+        effects: [],
+      };
 
     case 'showLog':
       return { state, outbound: [], effects: [{ kind: 'show-log' }] };
@@ -732,8 +907,17 @@ function startCompile(state: PanelState): PanelTransition {
         intent: state.intent,
         targetId: state.targetId,
         grounding: state.grounding,
+        attachments: [...state.attachments],
       },
     ],
+  };
+}
+
+function attachmentChange(state: PanelState): PanelTransition {
+  const transition = withFreshness(state);
+  return {
+    ...transition,
+    outbound: [attachmentsMessage(transition.state), ...transition.outbound],
   };
 }
 
@@ -781,6 +965,7 @@ function loadSaved(state: PanelState, entry: SavedPrompt): PanelTransition {
     providerLabel: entry.provenance?.providerLabel ?? 'Saved prompt',
     modelId: entry.provenance?.modelId ?? 'local library',
     groundedNote: '',
+    attachmentFingerprint: '',
   };
   const next: PanelState = {
     ...state,
@@ -833,14 +1018,20 @@ function retain(state: PanelState, outcome: CompileOutcome): PanelTransition {
     providerLabel: outcome.providerLabel,
     modelId: outcome.modelId,
     groundedNote: outcome.groundedNote,
+    attachmentFingerprint: outcome.attachmentFingerprint ?? '',
   };
 
+  const contextChanged =
+    attachmentFingerprint(state.attachments) !== (outcome.attachmentFingerprint ?? '');
+  const contextDetail = contextChanged
+    ? explainStaleness('context-changed', target, resolvePreset(state.targetId).target)
+    : undefined;
   const next: PanelState = {
     ...state,
     busy: false,
     stage: undefined,
     retained,
-    stale: undefined,
+    stale: contextDetail ? { reason: 'context-changed', detail: contextDetail } : undefined,
     loadedPromptId: undefined,
   };
 
@@ -856,6 +1047,9 @@ function retain(state: PanelState, outcome: CompileOutcome): PanelTransition {
         statusDetail: statusDetailFor({ ...next, targetId: outcome.targetId }, retained),
       },
       { type: 'staleCleared' },
+      ...(contextDetail
+        ? [{ type: 'stale' as const, reason: 'context-changed' as const, detail: contextDetail }]
+        : []),
     ],
     effects: [],
   };
@@ -879,6 +1073,18 @@ function withFreshness(state: PanelState): PanelTransition {
     { intent: retained.compiledIntent, target: retained.compiledTarget },
     current,
   );
+
+  if (
+    verdict.kind !== 'stale' &&
+    attachmentFingerprint(state.attachments) !== retained.attachmentFingerprint
+  ) {
+    const detail = explainStaleness('context-changed', retained.compiledTarget, current.target);
+    return {
+      state: { ...state, stale: { reason: 'context-changed', detail } },
+      outbound: [{ type: 'stale', reason: 'context-changed', detail }],
+      effects: [],
+    };
+  }
 
   if (verdict.kind === 'stale') {
     const detail = explainStaleness(verdict.reason, retained.compiledTarget, current.target);

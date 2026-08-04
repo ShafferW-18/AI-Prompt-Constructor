@@ -245,6 +245,19 @@ Loading emits ordinary result data plus intent and target synchronization, and M
 NOT emit `start-compile`. Naming and destructive confirmation belong to native host
 dialogs. See `specs/005-saved-prompt-library/contracts/library.contract.md`.
 
+### 12. Attachment requests carry actions, never source
+
+*Added by feature 006.*
+
+The webview requests `attachSelection`, `attachCurrentFile`, `refreshAttachment`,
+`removeAttachment`, or `inspectRequest`. It never supplies source content, URI,
+range, language, document version, or counts. The host captures editor text and the
+core validates it; only content-free summaries return to the ordinary panel.
+
+Attachments are excluded from `webview.setState` and saved prompts. Compilation
+effects carry frozen snapshots so editor changes during a request cannot alter it.
+See `specs/006-explicit-context-attachments/contracts/attachments.contract.md`.
+
 ### 8. The webview never chooses a configuration scope
 
 *Added by feature 004.*

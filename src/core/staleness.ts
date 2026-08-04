@@ -32,7 +32,9 @@ export type StaleReason =
   /** The request changed, so the prompt answers a question nobody asked. */
   | 'intent-changed'
   /** The new target has different capabilities, so the content no longer fits. */
-  | 'surface-changed';
+  | 'surface-changed'
+  /** Explicit source snapshots changed after compilation. */
+  | 'context-changed';
 
 export type Freshness =
   /** Nothing to do — same request, same surface, same dialect. */
@@ -121,13 +123,20 @@ export function explainIntentChange(): string {
   );
 }
 
+export function explainContextChange(): string {
+  return (
+    'The explicit source context has changed since this prompt was compiled. ' +
+    'Recompile so the prompt reflects the attachments currently selected.'
+  );
+}
+
 /** The explanation for whichever reason applies. */
 export function explainStaleness(
   reason: StaleReason,
   compiled: Target,
   current: Target,
 ): string {
-  return reason === 'intent-changed'
-    ? explainIntentChange()
-    : explainSurfaceChange(compiled.surface, current.surface);
+  if (reason === 'intent-changed') return explainIntentChange();
+  if (reason === 'context-changed') return explainContextChange();
+  return explainSurfaceChange(compiled.surface, current.surface);
 }

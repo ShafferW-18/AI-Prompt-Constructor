@@ -5,6 +5,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] — 2026-08-04
+
+### Added
+
+- **Explicit source attachments.** Capture the active editor selection or current
+  file, including unsaved changes, as source evidence for compilation. Captures are
+  immutable snapshots: later editor changes mark them stale instead of silently
+  changing what the model will receive.
+- **Multi-file attachment.** Choose any number of text files in one picker. Each can
+  be refreshed or removed independently; the batch is accepted atomically and remains
+  subject to the combined disclosure limit.
+- **Canonical request inspection.** Inspect the exact system and message strings
+  built by the same pure function compilation uses, including JSON-escaped attached
+  source, target guidance, repository grounding, schema, and output limit.
+- **Hard disclosure bounds.** Selections are limited to 8,000 characters / 32,000
+  UTF-8 bytes; current-file and combined attachments to 32,000 / 128,000. Oversized
+  source is rejected locally and never truncated.
+- **Executable attachment privacy rules.** Tests fail if source content is added to
+  webview persistence, saved prompts, logs, or webview-authored attachment messages.
+
+### Privacy
+
+- Attachments are explicit, transient panel state. They are sent only to the model
+  backend chosen for compilation and are never persisted with saved prompts.
+
 ## [0.5.0] — 2026-08-04
 
 ### Added

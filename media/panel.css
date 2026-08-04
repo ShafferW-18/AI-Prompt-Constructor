@@ -190,6 +190,94 @@ textarea {
   line-height: 1.5;
 }
 
+.attachments-panel {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--hairline-soft);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
+}
+
+.attachments-head,
+.attachment-card {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.attachments-head .eyebrow {
+  margin-right: auto;
+}
+
+.attachments-hint {
+  margin: 0.45rem 0 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.85em;
+}
+
+.attachments {
+  margin-top: 0.45rem;
+}
+
+.attachment-card {
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--hairline-soft);
+}
+
+.attachment-copy {
+  display: flex;
+  flex: 1 1 16rem;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.12rem;
+  overflow-wrap: anywhere;
+}
+
+.attachment-copy span {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.82em;
+}
+
+.attachment-actions {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.attachment-actions button {
+  padding: 0.2rem 0.45rem;
+  font-size: 0.82em;
+}
+
+.attachment-stale {
+  border-left: 2px solid var(--vscode-editorWarning-foreground, currentColor);
+  padding-left: 0.5rem;
+}
+
+.inspection {
+  margin-top: 1rem;
+  padding: 0.8rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.inspection-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.inspection-head strong {
+  flex: 1 1 auto;
+}
+
+.inspection pre {
+  max-height: 65vh;
+  overflow: auto;
+}
+
 /* ─────────────────────────────────────────────────────────────────── buttons ── */
 
 button {

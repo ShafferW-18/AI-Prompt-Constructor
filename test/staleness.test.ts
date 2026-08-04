@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   explainIntentChange,
+  explainContextChange,
   explainStaleness,
   explainSurfaceChange,
   freshness,
@@ -191,6 +192,7 @@ describe('FR-011 — the reason is stated in capability terms', () => {
       }
     }
     expect(explainIntentChange()).not.toMatch(forbidden);
+    expect(explainContextChange()).not.toMatch(forbidden);
   });
 
   it('routes each reason to its own explanation', () => {
@@ -199,6 +201,7 @@ describe('FR-011 — the reason is stated in capability terms', () => {
       explainSurfaceChange('agentic-cli', 'web-chat'),
     );
     expect(explainStaleness('surface-changed', agentic, ide)).toContain('open editor');
+    expect(explainStaleness('context-changed', agentic, ide)).toBe(explainContextChange());
   });
 
   it('produces a non-empty sentence for every surface pair', () => {

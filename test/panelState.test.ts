@@ -17,6 +17,7 @@ import type {
 } from '../src/core/panelState.js';
 import { renderPrompt } from '../src/core/render.js';
 import { createSavedPrompt, putSavedPrompt, emptyPromptLibrary } from '../src/core/promptLibrary.js';
+import { attachmentFingerprint, createAttachment } from '../src/core/contextAttachments.js';
 import { resolvePreset } from '../src/core/target.js';
 import { validSpec } from './helpers/fixtures.js';
 
@@ -356,6 +357,128 @@ describe('feature 005 — saved prompt library', () => {
   });
 });
 
+describe('feature 006 — explicit context attachments', () => {
+  const attachment = createAttachment({
+    id: 'selection',
+    kind: 'selection',
+    sourceUri: 'file:///repo/src/a.ts',
+    displayPath: 'src/a.ts',
+    languageId: 'typescript',
+    content: 'const answer = 42;',
+    documentVersion: 1,
+    range: { start: { line: 0, character: 0 }, end: { line: 0, character: 18 } },
+  });
+
+  function capture(state: PanelState = initial()): PanelState {
+    const requested = run(state, { type: 'attachSelection' }).state;
+    return run(requested, {
+      type: 'attachmentCaptured',
+      requestId: requested.attachmentCaptureId,
+      attachment,
+    }).state;
+  }
+
+  it('requests host capture without accepting webview content', () => {
+    expect(kinds(run(initial(), { type: 'attachSelection' }).effects)).toEqual([
+      'capture-attachment',
+    ]);
+    expect(kinds(run(initial(), { type: 'attachCurrentFile' }).effects)).toEqual([
+      'capture-attachment',
+    ]);
+  });
+
+  it('stores host-captured content but sends only summaries to the webview', () => {
+    const requested = run(initial(), { type: 'attachSelection' }).state;
+    const { state, outbound } = run(requested, {
+      type: 'attachmentCaptured',
+      requestId: requested.attachmentCaptureId,
+      attachment,
+    });
+    const message = outbound.find((candidate) => candidate.type === 'attachments');
+    expect(state.attachments[0]?.content).toBe('const answer = 42;');
+    expect(message?.type === 'attachments' && message.entries[0]).not.toHaveProperty('content');
+    expect(message?.type === 'attachments' && message.entries[0]?.displayPath).toBe('src/a.ts');
+  });
+
+  it('freezes snapshots into compile effects', () => {
+    const attached = capture();
+    const effect = run(attached, { type: 'compile' }).effects[0];
+    expect(effect?.kind === 'start-compile' && effect.attachments).toEqual([attachment]);
+    expect(effect?.kind === 'start-compile' && effect.attachments).not.toBe(attached.attachments);
+  });
+
+  it('marks source changes stale without changing captured content', () => {
+    const attached = capture();
+    const { state } = run(attached, {
+      type: 'attachmentSourceChanged',
+      sourceUri: attachment.sourceUri,
+      documentVersion: 2,
+    });
+    expect(state.attachments[0]?.stale).toBe(true);
+    expect(state.attachments[0]?.content).toBe(attachment.content);
+  });
+
+  it('marks a result stale when attachments change', () => {
+    const base = reduce(initial(), {
+      type: 'compileSucceeded',
+      outcome: outcome({ attachmentFingerprint: '' }),
+    }).state;
+    const requested = run(base, { type: 'attachSelection' }).state;
+    const { state, outbound } = run(requested, {
+      type: 'attachmentCaptured',
+      requestId: requested.attachmentCaptureId,
+      attachment,
+    });
+    expect(state.stale?.reason).toBe('context-changed');
+    expect(types(outbound)).toContain('stale');
+  });
+
+  it('clears context staleness when the attachment set returns to the compiled fingerprint', () => {
+    const attached = capture();
+    const succeeded = reduce(attached, {
+      type: 'compileSucceeded',
+      outcome: outcome({ attachmentFingerprint: attachmentFingerprint([attachment]) }),
+    }).state;
+    expect(run(succeeded, { type: 'removeAttachment', id: 'selection' }).state.stale?.reason).toBe(
+      'context-changed',
+    );
+  });
+
+  it('requests canonical inspection with frozen current inputs', () => {
+    const attached = capture();
+    const effect = run(attached, { type: 'inspectRequest' }).effects[0];
+    expect(effect?.kind).toBe('inspect-request');
+    expect(effect?.kind === 'inspect-request' && effect.attachments).toEqual([attachment]);
+  });
+
+  it('ignores stale and unsolicited host capture results', () => {
+    const state = initial();
+    expect(
+      run(state, { type: 'attachmentCaptured', requestId: 99, attachment }).state.attachments,
+    ).toEqual([]);
+    const requested = run(state, { type: 'attachSelection' }).state;
+    const superseded = run(requested, { type: 'removeAttachment', id: 'selection' }).state;
+    expect(
+      run(superseded, {
+        type: 'attachmentCaptured',
+        requestId: requested.attachmentCaptureId,
+        attachment,
+      }).state.attachments,
+    ).toEqual([]);
+  });
+
+  it('keeps a compile result stale if attachments changed while it was running', () => {
+    const attached = capture();
+    const started = run(attached, { type: 'compile' });
+    const removed = run(started.state, { type: 'removeAttachment', id: 'selection' }).state;
+    const completed = run(removed, {
+      type: 'compileSucceeded',
+      outcome: outcome({ attachmentFingerprint: attachmentFingerprint([attachment]) }),
+    }).state;
+    expect(completed.stale?.reason).toBe('context-changed');
+  });
+});
+
 describe('FR-007 — edits survive the panel being hidden', () => {
   it('holds the edited specification in host state, not in the webview', () => {
     // This is what makes FR-007 true. `retainContextWhenHidden` keeps the webview
@@ -381,7 +504,7 @@ describe('FR-007 — edits survive the panel being hidden', () => {
 
     // `backend` joins the replay: a reloaded webview must not come back blank about
     // what would compile next (feature 004, FR-001).
-    expect(types(outbound)).toEqual(['init', 'backend', 'library', 'result']);
+    expect(types(outbound)).toEqual(['init', 'backend', 'library', 'attachments', 'result']);
     // The *edited* spec, not the compiled one — otherwise a reload would silently
     // revert the operator's work.
     expect(result?.type === 'result' && result.spec.role).toBe('Survived a reload.');
@@ -389,14 +512,26 @@ describe('FR-007 — edits survive the panel being hidden', () => {
   });
 
   it('sends init and the backend when nothing has been compiled', () => {
-    expect(types(run(initial(), { type: 'ready' }).outbound)).toEqual(['init', 'backend', 'library']);
+    expect(types(run(initial(), { type: 'ready' }).outbound)).toEqual([
+      'init',
+      'backend',
+      'library',
+      'attachments',
+    ]);
   });
 
   it('replays staleness too, so a reload does not hide a mismatch', () => {
     const stale = run(compiled(), { type: 'retarget', targetId: 'claude-ai' }).state;
     const { outbound } = run(stale, { type: 'ready' });
 
-    expect(types(outbound)).toEqual(['init', 'backend', 'library', 'result', 'stale']);
+    expect(types(outbound)).toEqual([
+      'init',
+      'backend',
+      'library',
+      'attachments',
+      'result',
+      'stale',
+    ]);
   });
 
   it('does not lose the dirty flag across a ready replay', () => {
@@ -649,7 +784,7 @@ describe('pass-through effects and initialisation', () => {
   it.each([
     ['showLog', 'show-log'],
     ['addKey', 'prompt-for-key'],
-    ['viewContext', 'show-collected-context'],
+    ['viewContext', 'inspect-request'],
   ] as const)('%s asks the adapter to %s', (message, effect) => {
     expect(kinds(run(initial(), { type: message }).effects)).toEqual([effect]);
   });

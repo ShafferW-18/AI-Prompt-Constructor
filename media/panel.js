@@ -56,6 +56,14 @@
     libraryList: document.getElementById('libraryList'),
     savePrompt: document.getElementById('savePrompt'),
     savePromptAs: document.getElementById('savePromptAs'),
+    attachSelection: document.getElementById('attachSelection'),
+    attachFile: document.getElementById('attachFile'),
+    attachFiles: document.getElementById('attachFiles'),
+    inspectRequest: document.getElementById('inspectRequest'),
+    attachments: document.getElementById('attachments'),
+    inspection: document.getElementById('inspection'),
+    inspectionContent: document.getElementById('inspectionContent'),
+    closeInspection: document.getElementById('closeInspection'),
   };
 
   /**
@@ -112,6 +120,7 @@
   let libraryBusy = false;
   let libraryEntries = [];
   let loadedPromptId;
+  let attachmentEntries = [];
 
   // ---------------------------------------------------------------- rendering
 
@@ -286,6 +295,66 @@
       }));
       row.appendChild(actions);
       el.libraryList.appendChild(row);
+    });
+  }
+
+  function formatRange(range) {
+    if (!range) return '';
+    return (
+      ' · lines ' +
+      String(range.start.line + 1) +
+      (range.end.line === range.start.line ? '' : '–' + String(range.end.line + 1))
+    );
+  }
+
+  function buildAttachments() {
+    el.attachments.textContent = '';
+    if (attachmentEntries.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'group-empty';
+      empty.textContent = 'No source attached.';
+      el.attachments.appendChild(empty);
+      return;
+    }
+
+    attachmentEntries.forEach(function (entry) {
+      const card = document.createElement('div');
+      card.className = 'attachment-card';
+      if (entry.stale) card.classList.add('attachment-stale');
+
+      const copy = document.createElement('div');
+      copy.className = 'attachment-copy';
+      const title = document.createElement('strong');
+      title.textContent =
+        entry.kind === 'selection' ? 'Selection' : entry.kind === 'current-file' ? 'Current file' : 'File';
+      copy.appendChild(title);
+      const details = document.createElement('span');
+      details.textContent =
+        entry.displayPath +
+        formatRange(entry.range) +
+        ' · ' + entry.languageId +
+        ' · ' + Number(entry.characterCount).toLocaleString() + ' chars' +
+        ' · ' + Number(entry.utf8ByteCount).toLocaleString() + ' bytes' +
+        (entry.stale ? ' · source changed' : '');
+      copy.appendChild(details);
+      card.appendChild(copy);
+
+      const actions = document.createElement('span');
+      actions.className = 'attachment-actions';
+      const refresh = document.createElement('button');
+      refresh.textContent = 'Refresh';
+      refresh.addEventListener('click', function () {
+        vscode.postMessage({ type: 'refreshAttachment', id: entry.id });
+      });
+      actions.appendChild(refresh);
+      const remove = document.createElement('button');
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', function () {
+        vscode.postMessage({ type: 'removeAttachment', id: entry.id });
+      });
+      actions.appendChild(remove);
+      card.appendChild(actions);
+      el.attachments.appendChild(card);
     });
   }
 
@@ -985,6 +1054,27 @@
     vscode.postMessage({ type: 'viewContext' });
   });
 
+  el.attachSelection.addEventListener('click', function () {
+    vscode.postMessage({ type: 'attachSelection' });
+  });
+
+  el.attachFile.addEventListener('click', function () {
+    vscode.postMessage({ type: 'attachCurrentFile' });
+  });
+
+  el.attachFiles.addEventListener('click', function () {
+    vscode.postMessage({ type: 'attachFiles' });
+  });
+
+  el.inspectRequest.addEventListener('click', function () {
+    vscode.postMessage({ type: 'inspectRequest' });
+  });
+
+  el.closeInspection.addEventListener('click', function () {
+    el.inspectionContent.textContent = '';
+    el.inspection.hidden = true;
+  });
+
   el.chooseBackend.addEventListener('click', function () {
     vscode.postMessage({ type: 'chooseBackend' });
   });
@@ -1105,6 +1195,21 @@
 
       case 'libraryNotice':
         showMessage(msg.message, msg.error ? 'error' : 'info', false, false);
+        break;
+
+      case 'attachments':
+        attachmentEntries = msg.entries || [];
+        buildAttachments();
+        break;
+
+      case 'attachmentNotice':
+        showMessage(msg.message, msg.error ? 'error' : 'info', false, false);
+        break;
+
+      case 'requestInspection':
+        el.inspectionContent.textContent = msg.content;
+        el.inspection.hidden = false;
+        el.inspection.scrollIntoView({ behavior: 'smooth', block: 'start' });
         break;
 
       case 'compiling':

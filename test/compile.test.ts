@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { compilePrompt } from '../src/core/compile.js';
+import { buildCompletionRequest, compilePrompt } from '../src/core/compile.js';
+import { createAttachment } from '../src/core/contextAttachments.js';
 import { META_PROMPT_SYSTEM } from '../src/core/recipes.js';
 import { resolvePreset } from '../src/core/target.js';
 import { CompileError } from '../src/core/providers/types.js';
@@ -85,6 +86,26 @@ describe('compilePrompt — request construction', () => {
     const provider = new FakeProvider({ response: validSpecJson() });
     await compilePrompt({ intent: 'x', target, repo: repoContext() }, provider);
     expect(provider.lastRequest?.messages[0]!.content).toContain('ai-prompt-constructor');
+  });
+
+  it('uses the same canonical request builder exposed for inspection', async () => {
+    const provider = new FakeProvider({ response: validSpecJson() });
+    const attachment = createAttachment({
+      id: 'current-file',
+      kind: 'current-file',
+      sourceUri: 'file:///repo/src/a.ts',
+      displayPath: 'src/a.ts',
+      languageId: 'typescript',
+      content: 'export const answer = 42;\n',
+      documentVersion: 1,
+    });
+    const input = { intent: 'review this', target, attachments: [attachment] };
+    await compilePrompt(input, provider);
+    const inspected = buildCompletionRequest(input, provider.capabilities);
+    expect(provider.lastRequest?.system).toBe(inspected.system);
+    expect(provider.lastRequest?.messages).toEqual(inspected.messages);
+    expect(provider.lastRequest?.jsonSchema).toEqual(inspected.jsonSchema);
+    expect(provider.lastRequest?.maxTokens).toBe(inspected.maxTokens);
   });
 });
 

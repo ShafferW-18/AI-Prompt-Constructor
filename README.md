@@ -118,8 +118,9 @@ silently substituting another — otherwise you could not tell which one answere
 | Compile | **Compile** button, or `Ctrl+Enter` in the intent box |
 | Adjust the result | **Edit specification**, below the prompt |
 | See the raw markdown | **Source**, next to Copy |
-| Inspect what gets sent | **View**, next to the workspace-context checkbox |
+| Inspect what gets sent | **Inspect request**, next to workspace context or attachments |
 | Save for later | **Save**, above the compiled prompt |
+| Attach source context | **Attach selection**, **Attach current file**, or **Attach files…** |
 
 While a compile runs, the button reports which phase it is in — finding a model,
 reading the workspace, waiting on the model — alongside elapsed seconds. A CLI
@@ -156,6 +157,27 @@ entries can also be renamed or deleted. Loading over unsaved edits asks first.
 The library is stored locally in VS Code's extension state and is available across
 workspaces on the same extension host. It is not synced, written into repositories,
 or sent anywhere. A Remote-SSH host therefore has its own library.
+
+## Explicit source context
+
+Repository grounding knows names and paths, not ordinary file contents. When the
+actual source matters, use **Attach selection** or **Attach current file**. The
+extension captures an immutable snapshot from the editor, including unsaved changes,
+and shows its path, range, language, and size before compilation.
+
+Use **Attach files…** to choose any number of text files at once. File count is not
+limited, but all attachments together must remain within the combined content bound.
+The whole selection is validated before anything changes, so an oversized batch does
+not leave half of its files attached.
+
+Attachments never update silently. If the source changes, the snapshot is marked
+stale and **Refresh** is explicit. They disappear when the panel closes and are not
+stored with saved prompts. **Inspect request** opens the canonical system and message
+text so you can see the exact escaped source supplied to the configured model.
+
+Selection attachments are limited to 8,000 characters and 32,000 UTF-8 bytes.
+Current-file and combined attachments are limited to 32,000 characters and 128,000
+bytes. Oversized source is rejected rather than silently truncated.
 
 ### Changing target without recompiling
 
@@ -205,10 +227,12 @@ logic.
 - **No telemetry. No analytics. No crash reporting.** None.
 - The only network requests go to the model backend you configured — Copilot or
   Anthropic — and nowhere else.
-- Workspace context collects **names and paths only**, never file contents. The
-  one exception is a short excerpt of `AGENTS.md`, `CLAUDE.md`, or
-  `.github/copilot-instructions.md` if present.
-- Press **View** to see the exact text that will be sent, before it is sent.
+- Automatic workspace grounding collects **names and paths only**. Its one content
+  exception is a short excerpt of `AGENTS.md`, `CLAUDE.md`, or
+  `.github/copilot-instructions.md`. Ordinary source is read only when you explicitly
+  attach a selection, current file, or selected files.
+- Press **Inspect request** to see the canonical request content before sending it.
+- Explicit attachments are transient and never enter the saved-prompt library.
 - Compiled prompts remain transient unless you explicitly choose **Save**. Saved
   specifications live only in local extension state; they are not synced or sent.
 - Displaying a prompt makes **no network request of any kind**, and no part of it

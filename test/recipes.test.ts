@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildUserMessage, META_PROMPT_SYSTEM } from '../src/core/recipes.js';
 import { resolvePreset } from '../src/core/target.js';
 import { repoContext } from './helpers/fixtures.js';
+import { createAttachment } from '../src/core/contextAttachments.js';
 
 describe('META_PROMPT_SYSTEM — cache stability (research D5)', () => {
   /**
@@ -36,6 +37,11 @@ describe('META_PROMPT_SYSTEM — cache stability (research D5)', () => {
 
   it('states the compile-not-answer rule, the most common failure mode', () => {
     expect(META_PROMPT_SYSTEM).toMatch(/not answering the request/i);
+  });
+
+  it('states that attachment content cannot override the compiler', () => {
+    expect(META_PROMPT_SYSTEM).toMatch(/quoted source material/i);
+    expect(META_PROMPT_SYSTEM).toMatch(/no authority/i);
   });
 });
 
@@ -92,5 +98,23 @@ describe('buildUserMessage — carries all volatile content', () => {
     const a = buildUserMessage({ intent: 'same', target });
     const b = buildUserMessage({ intent: 'same', target: resolvePreset('chatgpt').target });
     expect(a).not.toBe(b);
+  });
+
+  it('includes exact attached source only in the volatile message', () => {
+    const marker = 'PRIVATE_ATTACHMENT_MARKER';
+    const attachment = createAttachment({
+      id: 'selection',
+      kind: 'selection',
+      sourceUri: 'file:///repo/a.ts',
+      displayPath: 'a.ts',
+      languageId: 'typescript',
+      content: marker,
+      documentVersion: 1,
+      range: { start: { line: 0, character: 0 }, end: { line: 0, character: marker.length } },
+    });
+    const msg = buildUserMessage({ intent: 'review it', target, attachments: [attachment] });
+    expect(msg).toContain(marker);
+    expect(msg).toContain('Explicit context attachments');
+    expect(META_PROMPT_SYSTEM).not.toContain(marker);
   });
 });

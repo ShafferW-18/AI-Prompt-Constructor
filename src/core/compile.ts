@@ -15,9 +15,10 @@ import {
 } from './schema.js';
 import type { PromptSpec } from './schema.js';
 import type { RepoContext } from './repo.js';
+import type { ContextAttachment } from './contextAttachments.js';
 import type { Target } from './target.js';
 import { CompileError } from './providers/types.js';
-import type { LlmProvider } from './providers/types.js';
+import type { CompletionRequest, LlmProvider, ProviderCapabilities } from './providers/types.js';
 
 /**
  * Thinking is enabled by default on the recommended model and `max_tokens`
@@ -38,6 +39,7 @@ export interface CompileInput {
   intent: string;
   target: Target;
   repo?: RepoContext | undefined;
+  attachments?: readonly ContextAttachment[] | undefined;
   signal?: AbortSignal | undefined;
   /**
    * Wall-clock budget. Without one, a backend that never responds leaves the
@@ -45,6 +47,22 @@ export interface CompileInput {
    */
   timeoutMs?: number | undefined;
   onStage?: ((stage: CompileStage) => void) | undefined;
+}
+
+export function buildCompletionRequest(
+  input: CompileInput,
+  capabilities: ProviderCapabilities,
+  signal?: AbortSignal,
+): CompletionRequest {
+  return {
+    system: META_PROMPT_SYSTEM,
+    messages: [{ role: 'user', content: buildUserMessage(input) }],
+    maxTokens: MAX_TOKENS,
+    ...(signal ? { signal } : {}),
+    ...(capabilities.supportsConstrainedDecoding
+      ? { jsonSchema: { name: PROMPT_SPEC_SCHEMA_NAME, schema: PROMPT_SPEC_JSON_SCHEMA } }
+      : {}),
+  };
 }
 
 export interface CompileOutput {
@@ -118,16 +136,7 @@ export async function compilePrompt(
   };
 
   try {
-    const request = {
-      system: META_PROMPT_SYSTEM,
-      messages: [{ role: 'user' as const, content: buildUserMessage(input) }],
-      maxTokens: MAX_TOKENS,
-      signal: controller.signal,
-      // Only sent to backends that can honour it. Validation runs either way.
-      ...(provider.capabilities.supportsConstrainedDecoding
-        ? { jsonSchema: { name: PROMPT_SPEC_SCHEMA_NAME, schema: PROMPT_SPEC_JSON_SCHEMA } }
-        : {}),
-    };
+    const request = buildCompletionRequest(input, provider.capabilities, controller.signal);
 
     stage('awaiting-model');
 

@@ -43,6 +43,41 @@ extension loaded, or `npm run vsix` to produce an installable `.vsix`.
 
 Requires VS Code 1.95 or later and Node 20+ to build.
 
+## Standalone CLI
+
+The compiler also runs without VS Code. Build it, then invoke `promptc` through the
+generated bundle:
+
+```bash
+npm run build
+node dist/cli.js compile "review this repository" --root .
+```
+
+An npm installation exposes the same bundle as `promptc` (`apc` is retained as a
+short alias). The first release uses an
+AI CLI you have already authenticated: Claude Code, Codex, or opencode. It never
+reads those tools' credentials and has no API-key option.
+
+```bash
+promptc compile "review these changes" --root . --git-diff staged
+promptc inspect "explain this module" --root . --attach src/core/compile.ts
+promptc render prompt-spec.json --target chatgpt
+promptc validate prompt-spec.json
+promptc targets
+promptc providers
+```
+
+Compile accepts `--stdin` or `--intent-file`, repeatable `--attach`,
+`--git-diff staged|unstaged|both`, model/CLI selection, timeout, output file, and
+`--format markdown|json|spec`. Markdown is written to stdout by default; progress
+and errors go to stderr, so piping remains predictable.
+
+Grounding uses the current directory unless `--root` is supplied. It scans names
+and paths under that root, skips dependency/build/VCS and symlinked directories,
+and reads ordinary file contents only through explicit attachments. Use
+`--no-ground` to disable repository scanning or `inspect` to see the canonical
+request without contacting a model.
+
 ## Getting a model
 
 **You almost certainly do not need an API key.** Three backends are tried in
@@ -335,6 +370,7 @@ happen there. Retry, or switch backends.
 npm run check    # type check + tests
 npm run watch    # rebuild on change
 npm test         # tests only
+node dist/cli.js targets  # smoke-test the standalone CLI after npm run build
 ```
 
 Built with [Spec Kit](https://github.com/github/spec-kit). The specification is

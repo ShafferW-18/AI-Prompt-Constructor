@@ -39,6 +39,8 @@ export interface LocalCliProviderOptions {
    * reject.
    */
   model?: string;
+  /** Working directory exposed to an agentic CLI. */
+  cwd?: string;
 }
 
 /**
@@ -95,11 +97,13 @@ export class LocalCliProvider implements LlmProvider {
   private readonly preset: CliPreset;
   private readonly executable: string;
   private readonly model: string | undefined;
+  private readonly cwd: string | undefined;
 
   constructor(options: LocalCliProviderOptions) {
     this.preset = options.preset;
     this.executable = options.executable;
     this.model = options.model;
+    this.cwd = options.cwd;
     // "CLI" suffix so the status line does not read "Claude Code · Claude Code"
     // when the compile target happens to share the tool's name.
     this.label = `${options.preset.label} CLI`;
@@ -135,6 +139,7 @@ export class LocalCliProvider implements LlmProvider {
           // Inherit the environment: the tool needs it to find its own config
           // and session. We add nothing and remove nothing.
           env: process.env,
+          ...(this.cwd ? { cwd: this.cwd } : {}),
         });
       } catch (cause) {
         reject(

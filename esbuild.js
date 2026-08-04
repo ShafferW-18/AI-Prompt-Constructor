@@ -25,8 +25,7 @@ const problemMatcherPlugin = {
 };
 
 async function main() {
-  const ctx = await esbuild.context({
-    entryPoints: ['src/extension/extension.ts'],
+  const shared = {
     bundle: true,
     format: 'cjs',
     minify: production,
@@ -34,18 +33,35 @@ async function main() {
     sourcesContent: false,
     platform: 'node',
     target: 'node20',
-    outfile: 'dist/extension.js',
-    // `vscode` is injected by the host at runtime and must never be bundled.
-    external: ['vscode'],
     logLevel: 'silent',
     plugins: [problemMatcherPlugin],
-  });
+  };
+  const contexts = await Promise.all([
+    esbuild.context({
+      ...shared,
+      entryPoints: ['src/extension/extension.ts'],
+      outfile: 'dist/extension.js',
+      // `vscode` is injected by the host at runtime and must never be bundled.
+      external: ['vscode'],
+    }),
+    esbuild.context({
+      ...shared,
+      entryPoints: ['src/cli/main.ts'],
+      outfile: 'dist/cli.js',
+      banner: { js: '#!/usr/bin/env node' },
+    }),
+    esbuild.context({
+      ...shared,
+      entryPoints: ['src/core/index.ts'],
+      outfile: 'dist/core.js',
+    }),
+  ]);
 
   if (watch) {
-    await ctx.watch();
+    await Promise.all(contexts.map((ctx) => ctx.watch()));
   } else {
-    await ctx.rebuild();
-    await ctx.dispose();
+    await Promise.all(contexts.map((ctx) => ctx.rebuild()));
+    await Promise.all(contexts.map((ctx) => ctx.dispose()));
   }
 }
 

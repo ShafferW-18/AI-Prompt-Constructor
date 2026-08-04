@@ -24,6 +24,8 @@ node_modules/**
 **/*.ts
 **/*.map
 !dist/extension.js
+dist/cli.js
+dist/core.js
 
 tsconfig.json
 vitest.config.mts

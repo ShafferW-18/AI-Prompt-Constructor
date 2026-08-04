@@ -2,7 +2,7 @@
   "name": "ai-prompt-constructor",
   "displayName": "AI Prompt Constructor",
   "description": "Turn rough human intent into a fully structured, role-framed, output-specified prompt for any AI tool.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "MIT",
   "publisher": "will-shaffer",
   "engines": {
@@ -20,6 +20,17 @@
     "codex"
   ],
   "main": "./dist/extension.js",
+  "bin": {
+    "promptc": "./dist/cli.js",
+    "apc": "./dist/cli.js"
+  },
+  "exports": {
+    "./core": {
+      "types": "./src/core/index.ts",
+      "require": "./dist/core.js",
+      "default": "./dist/core.js"
+    }
+  },
   "extensionKind": [
     "workspace"
   ],

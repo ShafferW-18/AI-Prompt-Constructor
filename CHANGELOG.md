@@ -5,6 +5,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] — 2026-08-04
+
+### Added
+
+- **Standalone `promptc` CLI.** Compile rough intent, inspect canonical requests,
+  render or validate PromptSpec JSON, list targets, and detect authenticated local
+  AI command-line tools without starting VS Code. `apc` remains a short alias.
+- **Terminal repository grounding.** A deterministic Node scanner shares the same
+  language, notable-file, and entry-point policy as the extension while staying
+  inside an explicit root, skipping symlinked and generated directories, and
+  preserving the existing bounded agent-instruction excerpt.
+- **Explicit terminal context.** Repeatable file attachments and staged/unstaged
+  Git patches use the same immutable size and privacy limits as the extension.
+- **Machine-readable output.** Versioned JSON includes the validated PromptSpec,
+  rendered markdown, target and compiler provenance, and content-free context
+  summaries. Markdown remains the default stdout format.
+- **A supported portable-core barrel** for future skills and MCP adapters.
+
+### Privacy
+
+- CLI v1 uses already-authenticated local AI tools only. It offers no API-key
+  argument, reads no vendor credential store, invokes no shell, and sends nothing
+  beyond the configured model process.
+
 ## [0.7.0] — 2026-08-04
 
 ### Added

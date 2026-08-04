@@ -51,6 +51,11 @@
     progressPhase: document.getElementById('progressPhase'),
     progressTime: document.getElementById('progressTime'),
     steps: document.getElementById('steps'),
+    libraryToggle: document.getElementById('libraryToggle'),
+    libraryCount: document.getElementById('libraryCount'),
+    libraryList: document.getElementById('libraryList'),
+    savePrompt: document.getElementById('savePrompt'),
+    savePromptAs: document.getElementById('savePromptAs'),
   };
 
   /**
@@ -101,6 +106,12 @@
 
   /** Restore across panel hide/show so an in-progress intent is never lost. */
   const saved = vscode.getState() || {};
+
+  let libraryOpen = saved.libraryOpen === true;
+  let libraryWritable = true;
+  let libraryBusy = false;
+  let libraryEntries = [];
+  let loadedPromptId;
 
   // ---------------------------------------------------------------- rendering
 
@@ -222,6 +233,60 @@
     el.emptyState.hidden = true;
     applyView();
     reveal(view === 'source' ? el.output : el.rendered);
+  }
+
+  function libraryButton(label, title, action) {
+    const button = document.createElement('button');
+    button.className = 'mini library-action';
+    button.textContent = label;
+    button.title = title;
+    button.disabled = !libraryWritable || libraryBusy || el.compile.disabled;
+    button.addEventListener('click', action);
+    return button;
+  }
+
+  function buildLibrary() {
+    el.libraryList.textContent = '';
+    el.libraryList.hidden = !libraryOpen;
+    el.libraryToggle.setAttribute('aria-expanded', libraryOpen ? 'true' : 'false');
+    el.libraryCount.textContent = String(libraryEntries.length);
+
+    if (libraryEntries.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'group-empty';
+      empty.textContent = libraryWritable
+        ? 'Save a compiled prompt to reuse it here.'
+        : 'Saved prompts cannot be changed by this extension version.';
+      el.libraryList.appendChild(empty);
+      return;
+    }
+
+    libraryEntries.forEach(function (entry) {
+      const row = document.createElement('div');
+      row.className = 'library-entry';
+      if (entry.id === loadedPromptId) row.classList.add('loaded');
+
+      const main = document.createElement('button');
+      main.className = 'library-load';
+      main.textContent = entry.name;
+      main.title = 'Load ' + entry.name;
+      main.disabled = libraryBusy || el.compile.disabled;
+      main.addEventListener('click', function () {
+        vscode.postMessage({ type: 'loadPrompt', id: entry.id });
+      });
+      row.appendChild(main);
+
+      const actions = document.createElement('span');
+      actions.className = 'library-actions';
+      actions.appendChild(libraryButton('Rename', 'Rename ' + entry.name, function () {
+        vscode.postMessage({ type: 'renamePrompt', id: entry.id });
+      }));
+      actions.appendChild(libraryButton('Delete', 'Delete ' + entry.name, function () {
+        vscode.postMessage({ type: 'deletePrompt', id: entry.id });
+      }));
+      row.appendChild(actions);
+      el.libraryList.appendChild(row);
+    });
   }
 
   // ------------------------------------------------------------- spec editor
@@ -820,6 +885,9 @@
   function setBusy(busy) {
     el.compile.disabled = busy;
     el.cancel.hidden = !busy;
+    el.savePrompt.disabled = busy || libraryBusy || !libraryWritable;
+    el.savePromptAs.disabled = busy || libraryBusy || !libraryWritable;
+    buildLibrary();
 
     if (ticker !== null) {
       clearInterval(ticker);
@@ -865,6 +933,7 @@
       grounding: el.grounding.checked,
       view: view,
       editorOpen: editorOpen,
+      libraryOpen: libraryOpen,
     });
   }
 
@@ -883,6 +952,20 @@
     // No text sent: the host copies the retained markdown, so an edited prompt and
     // a toggled view both yield the right artifact (FR-016).
     vscode.postMessage({ type: 'copy' });
+  });
+
+  el.savePrompt.addEventListener('click', function () {
+    vscode.postMessage({ type: 'savePrompt' });
+  });
+
+  el.savePromptAs.addEventListener('click', function () {
+    vscode.postMessage({ type: 'savePromptAs' });
+  });
+
+  el.libraryToggle.addEventListener('click', function () {
+    libraryOpen = !libraryOpen;
+    buildLibrary();
+    persist();
   });
 
   el.viewToggle.addEventListener('click', function () {
@@ -999,6 +1082,29 @@
       case 'setIntent':
         el.intent.value = msg.intent;
         persist();
+        break;
+
+      case 'setTarget':
+        el.target.value = msg.targetId;
+        updateBlurb();
+        persist();
+        break;
+
+      case 'library':
+        libraryEntries = msg.entries || [];
+        loadedPromptId = msg.loadedPromptId;
+    libraryWritable = msg.writable !== false;
+        libraryBusy = msg.busy === true;
+        el.savePrompt.disabled = el.compile.disabled || !libraryWritable || libraryBusy;
+        el.savePromptAs.disabled = el.compile.disabled || !libraryWritable || libraryBusy;
+        buildLibrary();
+        if ((msg.warnings || []).length > 0) {
+          showMessage(msg.warnings.join('\n'), 'info', false, false);
+        }
+        break;
+
+      case 'libraryNotice':
+        showMessage(msg.message, msg.error ? 'error' : 'info', false, false);
         break;
 
       case 'compiling':

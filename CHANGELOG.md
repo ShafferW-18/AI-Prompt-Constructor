@@ -5,6 +5,26 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] — 2026-08-04
+
+### Added
+
+- **A local saved-prompt library.** Save any compiled or edited specification,
+  reopen it in another panel or workspace, and render it immediately without a
+  model request. Loading restores the original intent and target so the artifact
+  remains coherent rather than silently inheriting unrelated current selections.
+- **Document-style library operations.** Save updates the loaded entry, Save as new
+  duplicates it, and entries can be renamed or deleted through native editor
+  dialogs. Loading over unsaved edits asks before replacing them.
+- **Versioned, defensive persistence.** Stored specifications are revalidated on
+  every read, one malformed entry cannot hide the valid ones, writes are serialized,
+  and a future schema version is never overwritten by an older extension.
+
+### Privacy
+
+- Saved prompts use local VS Code extension state only. They are not registered for
+  Settings Sync, written into repositories, transmitted, or treated as credentials.
+
 ## [0.4.3] — 2026-08-03
 
 ### Fixed

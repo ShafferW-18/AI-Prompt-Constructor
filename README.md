@@ -119,6 +119,7 @@ silently substituting another — otherwise you could not tell which one answere
 | Adjust the result | **Edit specification**, below the prompt |
 | See the raw markdown | **Source**, next to Copy |
 | Inspect what gets sent | **View**, next to the workspace-context checkbox |
+| Save for later | **Save**, above the compiled prompt |
 
 While a compile runs, the button reports which phase it is in — finding a model,
 reading the workspace, waiting on the model — alongside elapsed seconds. A CLI
@@ -141,6 +142,20 @@ directives — the offending field is marked and **the last valid prompt stays o
 screen**. You are never shown a half-built prompt.
 
 Recompiling replaces your edits, so it asks first if you have made any.
+
+## Saved prompts
+
+Useful prompts do not have to be compiled again. Choose **Save** above a compiled
+prompt, give it a name, and it appears under **Saved prompts**. Loading restores the
+validated specification, its original intent, and its target immediately, with no
+model request.
+
+After loading, **Save** updates that entry. **Save as new** creates a separate copy;
+entries can also be renamed or deleted. Loading over unsaved edits asks first.
+
+The library is stored locally in VS Code's extension state and is available across
+workspaces on the same extension host. It is not synced, written into repositories,
+or sent anywhere. A Remote-SSH host therefore has its own library.
 
 ### Changing target without recompiling
 
@@ -194,8 +209,8 @@ logic.
   one exception is a short excerpt of `AGENTS.md`, `CLAUDE.md`, or
   `.github/copilot-instructions.md` if present.
 - Press **View** to see the exact text that will be sent, before it is sent.
-- Nothing is persisted. Compiled prompts and any edits you make to them live in
-  memory until you close the panel.
+- Compiled prompts remain transient unless you explicitly choose **Save**. Saved
+  specifications live only in local extension state; they are not synced or sent.
 - Displaying a prompt makes **no network request of any kind**, and no part of it
   is ever treated as markup — a model that emits an image tag or a script into a
   field gets shown the text, not asked to run it. Both are enforced by tests, not

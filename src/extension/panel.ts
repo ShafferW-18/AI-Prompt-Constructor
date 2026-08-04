@@ -10,6 +10,7 @@ import { groundingEnabled, timeoutMs } from './config.js';
 import { log, showLog } from './log.js';
 import { collectRepoContext } from './repoContext.js';
 import { promptForApiKey } from './secrets.js';
+import { PromptLibraryStore } from './promptLibraryStore.js';
 import { describeBackend, resolveProvider } from './providers/resolve.js';
 import { chooseBackend, chooseModel, openExtensionSettings } from './settingsPicker.js';
 
@@ -36,6 +37,7 @@ export class PromptPanel {
   /** Non-undefined only while a compilation is in flight. */
   private inFlight: AbortController | undefined;
   private state: PanelState;
+  private readonly libraryStore: PromptLibraryStore;
 
   static show(context: vscode.ExtensionContext, intent?: string): void {
     const column = vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.One;
@@ -69,11 +71,16 @@ export class PromptPanel {
   ) {
     this.panel = panel;
     this.context = context;
+    this.libraryStore = new PromptLibraryStore(context.globalState);
+    const storedLibrary = this.libraryStore.read();
 
     this.state = createPanelState({
       presets: TARGET_PRESETS.map((p) => ({ id: p.id, label: p.label, blurb: p.blurb })),
       grounding: groundingEnabled(),
       intent: intent ?? '',
+      library: storedLibrary.library,
+      libraryWritable: storedLibrary.writable,
+      libraryWarnings: storedLibrary.warnings,
     });
 
     this.panel.webview.html = this.html();
@@ -200,7 +207,97 @@ export class PromptPanel {
       case 'open-settings':
         await openExtensionSettings();
         return;
+
+      case 'save-prompt-as': {
+        const name = await vscode.window.showInputBox({
+          title: 'Save prompt',
+          prompt: 'Name this saved prompt',
+          value: effect.suggestedName,
+          validateInput: (value) => (value.trim() === '' ? 'Enter a name.' : undefined),
+        });
+        if (name === undefined) {
+          this.dispatch({ type: 'libraryOperationCancelled' });
+          return;
+        }
+        try {
+          const saved = await this.libraryStore.saveNew({ ...effect.content, name: name.trim() });
+          this.dispatch({
+            type: 'libraryChanged',
+            library: saved.library,
+            loadedPromptId: saved.id,
+            message: `Saved “${name.trim()}”.`,
+          });
+        } catch (error) {
+          this.libraryFailure(error);
+        }
+        return;
+      }
+
+      case 'update-saved-prompt':
+        try {
+          const library = await this.libraryStore.update(effect.id, effect.content);
+          this.dispatch({ type: 'libraryChanged', library, loadedPromptId: effect.id, message: 'Saved changes.' });
+        } catch (error) {
+          this.libraryFailure(error);
+        }
+        return;
+
+      case 'rename-saved-prompt': {
+        const name = await vscode.window.showInputBox({
+          title: 'Rename saved prompt',
+          prompt: 'Choose a new name',
+          value: effect.currentName,
+          validateInput: (value) => (value.trim() === '' ? 'Enter a name.' : undefined),
+        });
+        if (name === undefined || name.trim() === effect.currentName) {
+          this.dispatch({ type: 'libraryOperationCancelled' });
+          return;
+        }
+        try {
+          const library = await this.libraryStore.rename(effect.id, name.trim());
+          this.dispatch({ type: 'libraryChanged', library, message: `Renamed to “${name.trim()}”.` });
+        } catch (error) {
+          this.libraryFailure(error);
+        }
+        return;
+      }
+
+      case 'delete-saved-prompt': {
+        const choice = await vscode.window.showWarningMessage(
+          `Delete “${effect.name}”?`,
+          { modal: true, detail: 'This removes the saved prompt from your local library.' },
+          'Delete',
+        );
+        if (choice !== 'Delete') {
+          this.dispatch({ type: 'libraryOperationCancelled' });
+          return;
+        }
+        try {
+          const library = await this.libraryStore.delete(effect.id);
+          this.dispatch({ type: 'libraryChanged', library, message: `Deleted “${effect.name}”.` });
+        } catch (error) {
+          this.libraryFailure(error);
+        }
+        return;
+      }
+
+      case 'confirm-load-prompt': {
+        const choice = await vscode.window.showWarningMessage(
+          `Load “${effect.name}” and discard your current edits?`,
+          { modal: true },
+          'Load',
+        );
+        this.dispatch({ type: 'loadAnswer', id: effect.id, proceed: choice === 'Load' });
+        return;
+      }
     }
+  }
+
+  private libraryFailure(error: unknown): void {
+    this.dispatch({
+      type: 'libraryFailed',
+      message: error instanceof Error ? error.message : String(error),
+    });
   }
 
   /**
@@ -402,6 +499,14 @@ export class PromptPanel {
     </div>
   </section>
 
+  <section class="zone library-zone">
+    <div class="library-head">
+      <button id="libraryToggle" class="disclosure" aria-expanded="false" aria-controls="libraryList">Saved prompts</button>
+      <span id="libraryCount" class="library-count">0</span>
+    </div>
+    <div id="libraryList" class="library-list" hidden></div>
+  </section>
+
   <!-- A 43s median wait gets a real affordance, not a changing button label. Every
        step shown is a phase the host actually reports (FR-019, FR-021). -->
   <section id="progress" class="progress" hidden>
@@ -430,6 +535,8 @@ export class PromptPanel {
   <section id="output-wrap" class="zone" hidden>
     <div class="output-header">
       <span id="status" class="status" role="status" aria-live="polite"></span>
+      <button id="savePrompt">Save</button>
+      <button id="savePromptAs">Save as new</button>
       <button id="viewToggle" aria-pressed="false">Source</button>
       <button id="copy">Copy</button>
     </div>

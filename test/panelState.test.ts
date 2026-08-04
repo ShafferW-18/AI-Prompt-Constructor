@@ -16,6 +16,7 @@ import type {
   PanelState,
 } from '../src/core/panelState.js';
 import { renderPrompt } from '../src/core/render.js';
+import { createSavedPrompt, putSavedPrompt, emptyPromptLibrary } from '../src/core/promptLibrary.js';
 import { resolvePreset } from '../src/core/target.js';
 import { validSpec } from './helpers/fixtures.js';
 
@@ -246,6 +247,115 @@ describe('FR-008 — edits are not discarded silently', () => {
   });
 });
 
+describe('feature 005 — saved prompt library', () => {
+  const saved = createSavedPrompt(
+    {
+      name: 'Saved review',
+      spec: validSpec({ role: 'Saved role' }),
+      intent: 'saved intent',
+      target: resolvePreset('chatgpt').target,
+      targetPresetId: 'chatgpt',
+      provenance: { providerLabel: 'Editor model', modelId: 'gpt' },
+    },
+    { id: 'saved-1', now: '2026-08-04T12:00:00.000Z' },
+  );
+
+  function withLibrary(state: PanelState = compiled()): PanelState {
+    return { ...state, library: putSavedPrompt(emptyPromptLibrary(), saved) };
+  }
+
+  it('loads a saved prompt locally and restores intent and target', () => {
+    const { state, outbound, effects } = run(withLibrary(), {
+      type: 'loadPrompt',
+      id: 'saved-1',
+    });
+
+    expect(effects).toEqual([]);
+    expect(types(outbound)).toEqual(['setIntent', 'setTarget', 'result', 'staleCleared', 'library']);
+    expect(state.intent).toBe('saved intent');
+    expect(state.targetId).toBe('chatgpt');
+    expect(state.retained?.spec.role).toBe('Saved role');
+    expect(state.loadedPromptId).toBe('saved-1');
+  });
+
+  it('asks before loading over edits', () => {
+    const edited = run(withLibrary(), {
+      type: 'editSpec',
+      spec: validSpec({ role: 'Unsaved role' }),
+    }).state;
+    const { state, effects } = run(edited, { type: 'loadPrompt', id: 'saved-1' });
+
+    expect(kinds(effects)).toEqual(['confirm-load-prompt']);
+    expect(state.retained?.spec.role).toBe('Unsaved role');
+  });
+
+  it('also protects changed intent and target from replacement', () => {
+    const changedIntent = run(withLibrary(), { type: 'intentChanged', intent: 'new intent' }).state;
+    expect(kinds(run(changedIntent, { type: 'loadPrompt', id: 'saved-1' }).effects)).toEqual([
+      'confirm-load-prompt',
+    ]);
+
+    const changedTarget = run(withLibrary(), { type: 'retarget', targetId: 'codex' }).state;
+    expect(kinds(run(changedTarget, { type: 'loadPrompt', id: 'saved-1' }).effects)).toEqual([
+      'confirm-load-prompt',
+    ]);
+  });
+
+  it('rejects unsolicited and stale confirmation answers', () => {
+    expect(run(withLibrary(), { type: 'loadAnswer', id: 'saved-1', proceed: true }).state.loadedPromptId)
+      .toBeUndefined();
+
+    const edited = run(withLibrary(), {
+      type: 'editSpec',
+      spec: validSpec({ role: 'Unsaved role' }),
+    }).state;
+    const pending = run(edited, { type: 'loadPrompt', id: 'saved-1' }).state;
+    const changedAgain = run(pending, { type: 'intentChanged', intent: 'changed after dialog' }).state;
+    const answered = run(changedAgain, { type: 'loadAnswer', id: 'saved-1', proceed: true }).state;
+    expect(answered.loadedPromptId).toBeUndefined();
+    expect(answered.intent).toBe('changed after dialog');
+  });
+
+  it('updates a loaded entry by default and creates explicitly as new', () => {
+    const loaded = run(withLibrary(), { type: 'loadPrompt', id: 'saved-1' }).state;
+    expect(kinds(run(loaded, { type: 'savePrompt' }).effects)).toEqual(['update-saved-prompt']);
+    expect(kinds(run(loaded, { type: 'savePromptAs' }).effects)).toEqual(['save-prompt-as']);
+  });
+
+  it('locks library actions until the host reports completion', () => {
+    const saving = run(withLibrary(), { type: 'savePromptAs' }).state;
+    expect(saving.libraryBusy).toBe(true);
+    expect(run(saving, { type: 'loadPrompt', id: 'saved-1' }).effects).toEqual([]);
+    expect(run(saving, { type: 'libraryOperationCancelled' }).state.libraryBusy).toBe(false);
+  });
+
+  it('saves the target currently rendered after a free retarget', () => {
+    const retargeted = run(compiled(), { type: 'retarget', targetId: 'codex' }).state;
+    const effect = run(retargeted, { type: 'savePromptAs' }).effects[0];
+    expect(effect?.kind === 'save-prompt-as' && effect.content.target).toEqual(
+      resolvePreset('codex').target,
+    );
+  });
+
+  it('requests host-owned rename and delete by known ID only', () => {
+    expect(kinds(run(withLibrary(), { type: 'renamePrompt', id: 'saved-1' }).effects)).toEqual([
+      'rename-saved-prompt',
+    ]);
+    expect(kinds(run(withLibrary(), { type: 'deletePrompt', id: 'saved-1' }).effects)).toEqual([
+      'delete-saved-prompt',
+    ]);
+    expect(run(withLibrary(), { type: 'deletePrompt', id: 'hostile' }).effects).toEqual([]);
+  });
+
+  it('disables mutations while compiling or when storage is read-only', () => {
+    expect(run(withLibrary({ ...compiled(), busy: true }), { type: 'savePrompt' }).effects).toEqual([]);
+    expect(
+      run(withLibrary({ ...compiled(), libraryWritable: false }), { type: 'deletePrompt', id: 'saved-1' })
+        .effects,
+    ).toEqual([]);
+  });
+});
+
 describe('FR-007 — edits survive the panel being hidden', () => {
   it('holds the edited specification in host state, not in the webview', () => {
     // This is what makes FR-007 true. `retainContextWhenHidden` keeps the webview
@@ -271,7 +381,7 @@ describe('FR-007 — edits survive the panel being hidden', () => {
 
     // `backend` joins the replay: a reloaded webview must not come back blank about
     // what would compile next (feature 004, FR-001).
-    expect(types(outbound)).toEqual(['init', 'backend', 'result']);
+    expect(types(outbound)).toEqual(['init', 'backend', 'library', 'result']);
     // The *edited* spec, not the compiled one — otherwise a reload would silently
     // revert the operator's work.
     expect(result?.type === 'result' && result.spec.role).toBe('Survived a reload.');
@@ -279,14 +389,14 @@ describe('FR-007 — edits survive the panel being hidden', () => {
   });
 
   it('sends init and the backend when nothing has been compiled', () => {
-    expect(types(run(initial(), { type: 'ready' }).outbound)).toEqual(['init', 'backend']);
+    expect(types(run(initial(), { type: 'ready' }).outbound)).toEqual(['init', 'backend', 'library']);
   });
 
   it('replays staleness too, so a reload does not hide a mismatch', () => {
     const stale = run(compiled(), { type: 'retarget', targetId: 'claude-ai' }).state;
     const { outbound } = run(stale, { type: 'ready' });
 
-    expect(types(outbound)).toEqual(['init', 'backend', 'result', 'stale']);
+    expect(types(outbound)).toEqual(['init', 'backend', 'library', 'result', 'stale']);
   });
 
   it('does not lose the dirty flag across a ready replay', () => {

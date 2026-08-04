@@ -990,3 +990,66 @@ pre {
 .backend-unavailable {
   color: var(--vscode-editorWarning-foreground, var(--vscode-foreground));
 }
+
+/* ─────────────────────────────────────────────────────────── saved prompts ── */
+
+.library-zone {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--hairline-soft);
+  border-radius: var(--r-lg);
+  background: var(--surface-sunken);
+}
+
+.library-head,
+.library-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.library-count {
+  min-width: 1.6em;
+  padding: 0.08rem 0.35rem;
+  border-radius: 999px;
+  text-align: center;
+  background: var(--accent-soft);
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.78em;
+  font-variant-numeric: tabular-nums;
+}
+
+.library-list {
+  margin-top: 0.6rem;
+}
+
+.library-entry {
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--hairline-soft);
+}
+
+.library-entry.loaded {
+  border-left: 2px solid var(--accent-line);
+  padding-left: 0.45rem;
+}
+
+.library-load {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border-color: transparent;
+}
+
+.library-actions {
+  display: inline-flex;
+  gap: 0.2rem;
+  flex: 0 0 auto;
+}
+
+button.library-action {
+  width: auto;
+  padding: 0.18rem 0.35rem;
+  font-size: 0.8em;
+}

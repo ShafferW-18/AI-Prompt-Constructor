@@ -221,15 +221,29 @@ A fabricated progress bar is worse than an honest "waiting on the model, 31s": i
 claims knowledge the host does not have, and it makes a genuine stall look like
 progress.
 
-### 7. Edits survive hide and reveal; nothing survives disposal
+### 7. Edits survive hide and reveal; saving is explicit
 
 `retainContextWhenHidden` is already set, so the webview's draft persists across
 hiding, and the host object holds the retained specification for the panel's
 lifetime (FR-007).
 
-Nothing is written to workspace state, secret storage, or disk. Closing the panel
-discards the specification, which is correct for this feature — reuse across
-sessions is feature 004, and Principle V's "nothing is persisted" holds until then.
+Unsaved work is still discarded when the panel closes. Feature 005 adds an explicit
+Save action backed by local extension `globalState`; it does not silently persist
+every compilation. Saved specifications are revalidated on read, are not registered
+for Settings Sync, and never become authoritative through a webview payload.
+
+### 11. Library requests carry IDs, never specifications
+
+*Added by feature 005.*
+
+The webview may request `savePrompt`, `savePromptAs`, `loadPrompt`, `renamePrompt`,
+or `deletePrompt`. Load, rename, and delete carry only an entry ID. The host looks
+that ID up in its validated library state; the webview never supplies a stored
+specification, target, name, or timestamp as authority.
+
+Loading emits ordinary result data plus intent and target synchronization, and MUST
+NOT emit `start-compile`. Naming and destructive confirmation belong to native host
+dialogs. See `specs/005-saved-prompt-library/contracts/library.contract.md`.
 
 ### 8. The webview never chooses a configuration scope
 

@@ -35,6 +35,8 @@
 
 import { parseDisplayDocument } from './display.js';
 import type { DisplayDocument } from './display.js';
+import { emptyPromptLibrary } from './promptLibrary.js';
+import type { PromptLibrary, SavedPrompt, SavedPromptContent } from './promptLibrary.js';
 import { renderPromptParts } from './render.js';
 import { EDIT_SUBJECT, parsePromptSpec } from './schema.js';
 import type { PromptSpec } from './schema.js';
@@ -42,7 +44,7 @@ import { explainStaleness, freshness } from './staleness.js';
 import type { StaleReason } from './staleness.js';
 import { PANEL_STAGE_ORDER, stageLabel } from './stageLabel.js';
 import type { PanelStage } from './stageLabel.js';
-import { resolvePreset } from './target.js';
+import { TARGET_PRESETS, resolvePreset } from './target.js';
 import type { Target } from './target.js';
 import { CompileError } from './providers/types.js';
 import type { CompileErrorKind, CompileRemedy } from './providers/types.js';
@@ -136,6 +138,12 @@ export interface PanelState {
   stage: PanelStage | undefined;
   retained: RetainedPrompt | undefined;
   stale: { reason: StaleReason; detail: string } | undefined;
+  library: PromptLibrary;
+  libraryWritable: boolean;
+  libraryWarnings: string[];
+  loadedPromptId: string | undefined;
+  libraryBusy: boolean;
+  pendingLoad: { id: string; fingerprint: string } | undefined;
 }
 
 export interface CompileOutcome {
@@ -173,6 +181,20 @@ export type InboundMessage =
   | { type: 'chooseBackend' }
   | { type: 'chooseModel' }
   | { type: 'openSettings' }
+  | { type: 'savePrompt' }
+  | { type: 'savePromptAs' }
+  | { type: 'loadPrompt'; id: string }
+  | { type: 'renamePrompt'; id: string }
+  | { type: 'deletePrompt'; id: string }
+  | { type: 'loadAnswer'; id: string; proceed: boolean }
+  | {
+      type: 'libraryChanged';
+      library: PromptLibrary;
+      loadedPromptId?: string | undefined;
+      message?: string | undefined;
+    }
+  | { type: 'libraryFailed'; message: string }
+  | { type: 'libraryOperationCancelled' }
   /** Adapter events. The compile itself is async and lives in the adapter. */
   | { type: 'backendResolved'; backend: BackendState }
   | { type: 'stage'; stage: PanelStage }
@@ -229,6 +251,17 @@ export type OutboundMessage =
   | { type: 'view'; view: OutputView }
   | { type: 'cancelled' }
   | {
+      type: 'library';
+      entries: Array<{ id: string; name: string; updatedAt: string }>;
+      loadedPromptId: string | undefined;
+      writable: boolean;
+      warnings: string[];
+      busy: boolean;
+    }
+  | { type: 'libraryNotice'; message: string; error: boolean }
+  | { type: 'setIntent'; intent: string }
+  | { type: 'setTarget'; targetId: string }
+  | {
       type: 'error';
       kind: CompileErrorKind;
       message: string;
@@ -258,7 +291,12 @@ export type PanelEffect =
    */
   | { kind: 'choose-model'; backendId: string | undefined }
   /** Open the editor's settings, filtered to this extension (004 FR-014). */
-  | { kind: 'open-settings' };
+  | { kind: 'open-settings' }
+  | { kind: 'save-prompt-as'; content: SavedPromptContent; suggestedName: string }
+  | { kind: 'update-saved-prompt'; id: string; content: Omit<SavedPromptContent, 'name'> }
+  | { kind: 'rename-saved-prompt'; id: string; currentName: string }
+  | { kind: 'delete-saved-prompt'; id: string; name: string }
+  | { kind: 'confirm-load-prompt'; id: string; name: string };
 
 export interface PanelTransition {
   state: PanelState;
@@ -270,6 +308,9 @@ export interface PanelInit {
   presets: PresetSummary[];
   grounding: boolean;
   intent: string;
+  library?: PromptLibrary;
+  libraryWritable?: boolean;
+  libraryWarnings?: string[];
 }
 
 /**
@@ -294,7 +335,44 @@ export function createPanelState(init: PanelInit): PanelState {
     stage: undefined,
     retained: undefined,
     stale: undefined,
+    library: init.library ?? emptyPromptLibrary(),
+    libraryWritable: init.libraryWritable ?? true,
+    libraryWarnings: init.libraryWarnings ?? [],
+    loadedPromptId: undefined,
+    libraryBusy: false,
+    pendingLoad: undefined,
   };
+}
+
+function libraryMessage(state: PanelState): OutboundMessage {
+  return {
+    type: 'library',
+    entries: state.library.entries.map(({ id, name, updatedAt }) => ({ id, name, updatedAt })),
+    loadedPromptId: state.loadedPromptId,
+    writable: state.libraryWritable,
+    warnings: state.libraryWarnings,
+    busy: state.libraryBusy,
+  };
+}
+
+function replacementFingerprint(state: PanelState): string {
+  return JSON.stringify({
+    spec: state.retained?.spec,
+    intent: state.intent,
+    targetId: state.targetId,
+  });
+}
+
+function hasWorkToReplace(state: PanelState): boolean {
+  const retained = state.retained;
+  if (!retained) return false;
+  const selected = resolvePreset(state.targetId).target;
+  return (
+    hasEdits(state) ||
+    state.intent !== retained.compiledIntent ||
+    selected.surface !== retained.compiledTarget.surface ||
+    selected.dialect !== retained.compiledTarget.dialect
+  );
 }
 
 /**
@@ -395,6 +473,7 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
       // that draft is gone while the retained specification is not. Replaying the
       // result repopulates the editor from the side that actually owns the data.
       outbound.push({ type: 'backend', backend: state.backend });
+      outbound.push(libraryMessage(state));
 
       if (state.retained !== undefined) {
         outbound.push({
@@ -506,6 +585,105 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
     case 'openSettings':
       return { state, outbound: [], effects: [{ kind: 'open-settings' }] };
 
+    case 'savePrompt': {
+      if (state.busy || state.libraryBusy || !state.libraryWritable || state.retained === undefined) return noChange(state);
+      const content = savedContent(state.retained, state.targetId);
+      return state.loadedPromptId === undefined
+        ? {
+            state: { ...state, libraryBusy: true },
+            outbound: [],
+            effects: [{ kind: 'save-prompt-as', content: { ...content, name: state.retained.spec.title }, suggestedName: state.retained.spec.title }],
+          }
+        : {
+            state: { ...state, libraryBusy: true },
+            outbound: [],
+            effects: [{ kind: 'update-saved-prompt', id: state.loadedPromptId, content }],
+          };
+    }
+
+    case 'savePromptAs': {
+      if (state.busy || state.libraryBusy || !state.libraryWritable || state.retained === undefined) return noChange(state);
+      const content = savedContent(state.retained, state.targetId);
+      return {
+        state: { ...state, libraryBusy: true },
+        outbound: [],
+        effects: [{ kind: 'save-prompt-as', content: { ...content, name: state.retained.spec.title }, suggestedName: state.retained.spec.title }],
+      };
+    }
+
+    case 'loadPrompt': {
+      if (state.busy || state.libraryBusy) return noChange(state);
+      const entry = state.library.entries.find((candidate) => candidate.id === message.id);
+      if (!entry) return noChange(state);
+      return hasWorkToReplace(state)
+        ? {
+            state: { ...state, pendingLoad: { id: entry.id, fingerprint: replacementFingerprint(state) } },
+            outbound: [],
+            effects: [{ kind: 'confirm-load-prompt', id: entry.id, name: entry.name }],
+          }
+        : loadSaved(state, entry);
+    }
+
+    case 'loadAnswer': {
+      const pending = state.pendingLoad;
+      const cleared = { ...state, pendingLoad: undefined };
+      if (
+        !message.proceed ||
+        !pending ||
+        pending.id !== message.id ||
+        state.busy ||
+        state.libraryBusy ||
+        pending.fingerprint !== replacementFingerprint(state)
+      ) return noChange(cleared);
+      const entry = state.library.entries.find((candidate) => candidate.id === message.id);
+      return entry ? loadSaved(cleared, entry) : noChange(cleared);
+    }
+
+    case 'renamePrompt': {
+      if (state.busy || state.libraryBusy || !state.libraryWritable) return noChange(state);
+      const entry = state.library.entries.find((candidate) => candidate.id === message.id);
+      return entry
+        ? { state: { ...state, libraryBusy: true }, outbound: [], effects: [{ kind: 'rename-saved-prompt', id: entry.id, currentName: entry.name }] }
+        : noChange(state);
+    }
+
+    case 'deletePrompt': {
+      if (state.busy || state.libraryBusy || !state.libraryWritable) return noChange(state);
+      const entry = state.library.entries.find((candidate) => candidate.id === message.id);
+      return entry
+        ? { state: { ...state, libraryBusy: true }, outbound: [], effects: [{ kind: 'delete-saved-prompt', id: entry.id, name: entry.name }] }
+        : noChange(state);
+    }
+
+    case 'libraryChanged': {
+      const loadedPromptId = message.loadedPromptId === undefined
+        ? state.loadedPromptId && message.library.entries.some((entry) => entry.id === state.loadedPromptId)
+          ? state.loadedPromptId
+          : undefined
+        : message.loadedPromptId;
+      const next = { ...state, library: message.library, loadedPromptId, libraryBusy: false };
+      return {
+        state: next,
+        outbound: [
+          libraryMessage(next),
+          ...(message.message ? [{ type: 'libraryNotice' as const, message: message.message, error: false }] : []),
+        ],
+        effects: [],
+      };
+    }
+
+    case 'libraryFailed':
+      return {
+        state: { ...state, libraryBusy: false },
+        outbound: [{ type: 'libraryNotice', message: message.message, error: true }],
+        effects: [],
+      };
+
+    case 'libraryOperationCancelled': {
+      const next = { ...state, libraryBusy: false };
+      return { state: next, outbound: [libraryMessage(next)], effects: [] };
+    }
+
     case 'stage':
       return {
         state: { ...state, stage: message.stage },
@@ -559,6 +737,79 @@ function startCompile(state: PanelState): PanelTransition {
   };
 }
 
+function savedContent(
+  retained: RetainedPrompt,
+  targetId: string,
+): Omit<SavedPromptContent, 'name'> {
+  return {
+    spec: retained.spec,
+    intent: retained.compiledIntent,
+    target: retained.renderedTarget,
+    targetPresetId: targetId,
+    provenance: { providerLabel: retained.providerLabel, modelId: retained.modelId },
+  };
+}
+
+function presetForSaved(entry: SavedPrompt): string {
+  const hinted = TARGET_PRESETS.find((preset) => preset.id === entry.targetPresetId);
+  if (
+    hinted &&
+    hinted.target.surface === entry.target.surface &&
+    hinted.target.dialect === entry.target.dialect
+  ) {
+    return hinted.id;
+  }
+  return (
+    TARGET_PRESETS.find(
+      (preset) =>
+        preset.target.surface === entry.target.surface && preset.target.dialect === entry.target.dialect,
+    )?.id ?? resolvePreset(undefined).id
+  );
+}
+
+function loadSaved(state: PanelState, entry: SavedPrompt): PanelTransition {
+  const targetId = presetForSaved(entry);
+  const { markdown, display } = render(entry.spec, entry.target);
+  const retained: RetainedPrompt = {
+    spec: entry.spec,
+    compiledSpec: entry.spec,
+    compiledIntent: entry.intent,
+    compiledTarget: entry.target,
+    renderedTarget: entry.target,
+    markdown,
+    display,
+    providerLabel: entry.provenance?.providerLabel ?? 'Saved prompt',
+    modelId: entry.provenance?.modelId ?? 'local library',
+    groundedNote: '',
+  };
+  const next: PanelState = {
+    ...state,
+    intent: entry.intent,
+    targetId,
+    retained,
+    stale: undefined,
+    loadedPromptId: entry.id,
+  };
+  return {
+    state: next,
+    outbound: [
+      { type: 'setIntent', intent: entry.intent },
+      { type: 'setTarget', targetId },
+      {
+        type: 'result',
+        markdown,
+        display,
+        spec: entry.spec,
+        status: `Saved prompt · ${entry.name}`,
+        statusDetail: `Loaded locally from Saved prompts\nTarget: ${entry.target.surface} · ${entry.target.dialect}`,
+      },
+      { type: 'staleCleared' },
+      libraryMessage(next),
+    ],
+    effects: [],
+  };
+}
+
 /**
  * Store a fresh compile and clear any staleness.
  *
@@ -590,6 +841,7 @@ function retain(state: PanelState, outcome: CompileOutcome): PanelTransition {
     stage: undefined,
     retained,
     stale: undefined,
+    loadedPromptId: undefined,
   };
 
   return {

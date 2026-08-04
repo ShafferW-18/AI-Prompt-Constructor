@@ -105,6 +105,13 @@ describe('explicit context attachments', () => {
     expect(formatted).toContain('\\u0000');
   });
 
+  it('does not serialize internal absolute source identity to the model', () => {
+    const formatted = formatAttachments([createAttachment(capture('visible'))]);
+    expect(formatted).toContain('src/index.ts');
+    expect(formatted).not.toContain('file:///workspace');
+    expect(formatted).not.toContain('documentVersion');
+  });
+
   it('fingerprints source content and metadata deterministically, not stale state', () => {
     const attachment = createAttachment(capture('same'));
     expect(attachmentFingerprint([attachment])).toBe(

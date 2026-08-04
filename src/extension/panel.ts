@@ -9,7 +9,8 @@ import {
 import type {
   AttachmentCapture,
   ContextAttachment,
-  ContextAttachmentKind,
+  TextAttachment,
+  TextAttachmentKind,
 } from '../core/contextAttachments.js';
 import { CompileError } from '../core/providers/types.js';
 import { formatRepoContext } from '../core/repo.js';
@@ -24,6 +25,9 @@ import { promptForApiKey } from './secrets.js';
 import { PromptLibraryStore } from './promptLibraryStore.js';
 import { describeBackend, resolveProvider } from './providers/resolve.js';
 import { chooseBackend, chooseModel, openExtensionSettings } from './settingsPicker.js';
+import { captureGitDiff, refreshGitDiff, subscribeToGitChanges } from './gitAttachments.js';
+import { captureProblems, refreshProblems } from './problemAttachments.js';
+import type { WorkflowRecipeId } from '../core/workflowRecipes.js';
 
 /**
  * The VS Code adapter for the prompt panel.
@@ -45,12 +49,15 @@ export class PromptPanel {
   private readonly panel: vscode.WebviewPanel;
   private readonly context: vscode.ExtensionContext;
   private readonly disposables: vscode.Disposable[] = [];
+  private disposed = false;
   /** Non-undefined only while a compilation is in flight. */
   private inFlight: AbortController | undefined;
   private state: PanelState;
   private readonly libraryStore: PromptLibraryStore;
   /** The editor remains the attachment source after focus moves into the webview. */
   private lastActiveTextEditor: vscode.TextEditor | undefined;
+  private webviewReady = false;
+  private pendingRecipeRequest: WorkflowRecipeId | undefined;
 
   static show(context: vscode.ExtensionContext, intent?: string): void {
     // Capture this before revealing or creating the webview moves focus away from
@@ -82,6 +89,11 @@ export class PromptPanel {
     PromptPanel.current = new PromptPanel(panel, context, intent, sourceEditor);
   }
 
+  static showRecipe(context: vscode.ExtensionContext, recipeId: WorkflowRecipeId): void {
+    PromptPanel.show(context);
+    PromptPanel.current?.requestRecipe(recipeId);
+  }
+
   private constructor(
     panel: vscode.WebviewPanel,
     context: vscode.ExtensionContext,
@@ -109,7 +121,13 @@ export class PromptPanel {
     this.panel.webview.onDidReceiveMessage(
       (message: unknown) => {
         const inbound = webviewMessage(message);
-        if (inbound) this.dispatch(inbound);
+        if (inbound) {
+          this.dispatch(inbound);
+          if (inbound.type === 'ready') {
+            this.webviewReady = true;
+            if (this.pendingRecipeRequest) this.requestRecipe(this.pendingRecipeRequest);
+          }
+        }
       },
       null,
       this.disposables,
@@ -150,12 +168,37 @@ export class PromptPanel {
       null,
       this.disposables,
     );
+
+    vscode.languages.onDidChangeDiagnostics(
+      (event) => this.dispatch({
+        type: 'diagnosticsAttachmentSourceChanged',
+        uris: event.uris.map((uri) => uri.toString()),
+        workspaceChanged: event.uris.some(
+          (uri) => vscode.workspace.getWorkspaceFolder(uri) !== undefined,
+        ),
+      }),
+      null,
+      this.disposables,
+    );
+    void subscribeToGitChanges((repositoryUri) =>
+      this.dispatch({ type: 'gitAttachmentSourceChanged', repositoryUri }),
+    ).then((subscription) => {
+      if (this.disposed) subscription.dispose();
+      else this.disposables.push(subscription);
+    }, () => undefined);
   }
 
   private rememberEditor(editor: vscode.TextEditor | undefined): void {
     // Undefined means focus moved to the panel or another non-editor surface. It
     // must not erase the source the operator was just looking at.
     if (editor) this.lastActiveTextEditor = editor;
+  }
+
+  private requestRecipe(recipeId: WorkflowRecipeId): void {
+    this.pendingRecipeRequest = recipeId;
+    if (!this.webviewReady) return;
+    this.pendingRecipeRequest = undefined;
+    void this.panel.webview.postMessage({ type: 'requestRecipe', id: recipeId });
   }
 
   /** Resolve what would compile next and push it to the webview. */
@@ -228,6 +271,14 @@ export class PromptPanel {
 
       case 'capture-files':
         await this.captureFiles(effect.requestId);
+        return;
+
+      case 'capture-git-diff':
+        await this.captureGit(effect.requestId, effect.refresh);
+        return;
+
+      case 'capture-diagnostics':
+        await this.captureDiagnostics(effect.requestId, effect.refresh);
         return;
 
       case 'inspect-request':
@@ -354,6 +405,16 @@ export class PromptPanel {
         this.dispatch({ type: 'loadAnswer', id: effect.id, proceed: choice === 'Load' });
         return;
       }
+
+      case 'confirm-apply-recipe': {
+        const choice = await vscode.window.showWarningMessage(
+          `Start “${effect.label}” and replace the current request?`,
+          { modal: true },
+          'Replace request',
+        );
+        this.dispatch({ type: 'recipeAnswer', id: effect.id, proceed: choice === 'Replace request' });
+        return;
+      }
     }
   }
 
@@ -413,8 +474,8 @@ export class PromptPanel {
 
   private async captureAttachment(
     requestId: number,
-    kind: ContextAttachmentKind,
-    refresh: ContextAttachment | undefined,
+    kind: TextAttachmentKind,
+    refresh: TextAttachment | undefined,
   ): Promise<void> {
     try {
       let document: vscode.TextDocument;
@@ -503,6 +564,34 @@ export class PromptPanel {
         requestId,
         message: error instanceof Error ? error.message : String(error),
       });
+    }
+  }
+
+  private async captureGit(
+    requestId: number,
+    refresh: Extract<ContextAttachment, { kind: 'git-diff' }> | undefined,
+  ): Promise<void> {
+    try {
+      const captures = refresh ? [await refreshGitDiff(refresh)] : await captureGitDiff();
+      if (!captures) return;
+      const attachments = createAttachmentBatch(captures, this.state.attachments);
+      this.dispatch({ type: 'attachmentsCaptured', requestId, attachments });
+    } catch (error) {
+      this.dispatch({ type: 'attachmentFailed', requestId, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  private async captureDiagnostics(
+    requestId: number,
+    refresh: Extract<ContextAttachment, { kind: 'diagnostics' }> | undefined,
+  ): Promise<void> {
+    try {
+      const capture = refresh ? refreshProblems(refresh) : await captureProblems(this.lastActiveTextEditor);
+      if (!capture) return;
+      const attachment = createAttachment(capture, this.state.attachments);
+      this.dispatch({ type: 'attachmentCaptured', requestId, attachment });
+    } catch (error) {
+      this.dispatch({ type: 'attachmentFailed', requestId, message: error instanceof Error ? error.message : String(error) });
     }
   }
 
@@ -711,12 +800,20 @@ export class PromptPanel {
 
     <p id="blurb" class="blurb"></p>
 
+    <div class="workflow-row">
+      <label class="eyebrow" for="workflow">Start workflow</label>
+      <select id="workflow"><option value="">Choose a workflow…</option></select>
+      <span id="workflowHint" class="attachments-hint"></span>
+    </div>
+
     <section class="attachments-panel" aria-labelledby="attachmentsLabel">
       <div class="attachments-head">
         <span id="attachmentsLabel" class="eyebrow">Explicit context</span>
         <button id="attachSelection">Attach selection</button>
         <button id="attachFile">Attach current file</button>
         <button id="attachFiles">Attach files…</button>
+        <button id="attachGit">Attach Git diff…</button>
+        <button id="attachDiagnostics">Attach diagnostics…</button>
         <button id="inspectRequest" class="link">Inspect request</button>
       </div>
       <p class="attachments-hint">Source is captured once, sent only to the configured model, and never saved with prompts.</p>
@@ -818,6 +915,7 @@ export class PromptPanel {
 
   private dispose(): void {
     PromptPanel.current = undefined;
+    this.disposed = true;
     this.inFlight?.abort();
     this.panel.dispose();
     while (this.disposables.length > 0) {
@@ -840,6 +938,7 @@ const WEBVIEW_MESSAGE_TYPES = new Set([
   'intentChanged', 'groundingChanged', 'retarget', 'setView', 'editSpec', 'replaceAnswer',
   'chooseBackend', 'chooseModel', 'openSettings', 'savePrompt', 'savePromptAs', 'loadPrompt',
   'renamePrompt', 'deletePrompt', 'loadAnswer', 'attachSelection', 'attachCurrentFile', 'attachFiles',
+  'attachGitDiff', 'attachDiagnostics', 'applyRecipe',
   'refreshAttachment', 'removeAttachment', 'inspectRequest',
 ]);
 

@@ -2,7 +2,7 @@
   "name": "ai-prompt-constructor",
   "displayName": "AI Prompt Constructor",
   "description": "Turn rough human intent into a fully structured, role-framed, output-specified prompt for any AI tool.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "MIT",
   "publisher": "will-shaffer",
   "engines": {
@@ -59,6 +59,11 @@
       {
         "command": "promptConstructor.chooseModel",
         "title": "Change Compiling Model",
+        "category": "Prompt Constructor"
+      },
+      {
+        "command": "promptConstructor.startWorkflow",
+        "title": "Start Workflow…",
         "category": "Prompt Constructor"
       }
     ],

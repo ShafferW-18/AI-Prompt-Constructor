@@ -59,4 +59,29 @@ describe('feature 006 privacy boundary', () => {
     );
     expect(panelAdapter).toMatch(/if \(editor\) this\.lastActiveTextEditor = editor/);
   });
+
+  it('keeps Git and Problems capture results host-only', () => {
+    const allowlist = panelAdapter.match(/const WEBVIEW_MESSAGE_TYPES[\s\S]*?\]\);/)?.[0] ?? '';
+    expect(allowlist).toContain('attachGitDiff');
+    expect(allowlist).toContain('attachDiagnostics');
+    expect(allowlist).not.toContain('gitAttachmentSourceChanged');
+    expect(allowlist).not.toContain('diagnosticsAttachmentSourceChanged');
+    expect(allowlist).not.toContain('attachmentsCaptured');
+  });
+
+  it('lets the webview select recipes only by ID', () => {
+    const posts = panelJs.match(/vscode\.postMessage\(\{[^}]+\}\)/g) ?? [];
+    const recipePosts = posts.filter((post) => /applyRecipe/.test(post));
+    expect(recipePosts.length).toBeGreaterThan(0);
+    for (const post of recipePosts) {
+      expect(post).toMatch(/id:/);
+      expect(post).not.toMatch(/intent|content|patch|diagnostic/i);
+    }
+  });
+
+  it('does not authorize modal recipe answers from the webview', () => {
+    const allowlist = panelAdapter.match(/const WEBVIEW_MESSAGE_TYPES[\s\S]*?\]\);/)?.[0] ?? '';
+    expect(allowlist).toContain('applyRecipe');
+    expect(allowlist).not.toContain('recipeAnswer');
+  });
 });

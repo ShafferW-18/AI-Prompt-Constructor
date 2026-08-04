@@ -198,6 +198,18 @@ textarea {
   background: var(--surface-sunken);
 }
 
+.workflow-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.workflow-row select {
+  min-width: 12rem;
+}
+
 .attachments-head,
 .attachment-card {
   display: flex;

@@ -6,6 +6,7 @@ import { PromptPanel } from './panel.js';
 import { describeBackend } from './providers/resolve.js';
 import { clearApiKey, hasApiKey, promptForApiKey } from './secrets.js';
 import { chooseBackend, chooseModel } from './settingsPicker.js';
+import { WORKFLOW_RECIPES } from '../core/workflowRecipes.js';
 
 /**
  * Activation.
@@ -43,6 +44,18 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.commands.registerCommand('promptConstructor.detectClis', async () => {
       await showDetectionReport(context);
+    }),
+
+    vscode.commands.registerCommand('promptConstructor.startWorkflow', async () => {
+      const picked = await vscode.window.showQuickPick(
+        WORKFLOW_RECIPES.map((recipe) => ({
+          label: recipe.label,
+          description: recipe.description,
+          recipeId: recipe.id,
+        })),
+        { title: 'Start Workflow', placeHolder: 'Choose a prompt workflow' },
+      );
+      if (picked) PromptPanel.showRecipe(context, picked.recipeId);
     }),
 
     vscode.commands.registerCommand('promptConstructor.clearApiKey', async () => {

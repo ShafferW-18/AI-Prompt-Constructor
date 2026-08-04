@@ -5,6 +5,27 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] — 2026-08-04
+
+### Added
+
+- **Git diff attachments.** Capture staged, unstaged, or both local patches through
+  VS Code's built-in Git integration. Patches remain separate, exact, inspectable,
+  refreshable snapshots. Untracked files are explicitly excluded rather than
+  silently presented as reviewed.
+- **Problems attachments.** Capture current-file or workspace errors and warnings
+  without reading source excerpts. Records are deterministically sorted, capped at
+  200, and state how many were omitted.
+- **Five workflow starters.** Review changes, Debug problems, Write tests, Explain
+  code, and Plan implementation seed focused intent and suggest context without
+  attaching or compiling automatically. Also available through **Start Workflow…**
+  in the command palette.
+
+### Privacy
+
+- Git patches and diagnostic messages use the same explicit, transient, bounded,
+  inspectable channel as source attachments and never enter saved prompts.
+
 ## [0.6.0] — 2026-08-04
 
 ### Added

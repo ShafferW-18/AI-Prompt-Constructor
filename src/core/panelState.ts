@@ -40,13 +40,19 @@ import type { PromptLibrary, SavedPrompt, SavedPromptContent } from './promptLib
 import {
   attachmentFingerprint,
   attachmentSummary,
+  isTextAttachment,
   replaceAttachment,
 } from './contextAttachments.js';
 import type {
   AttachmentSummary,
   ContextAttachment,
-  ContextAttachmentKind,
+  TextAttachment,
+  TextAttachmentKind,
+  GitDiffAttachment,
+  DiagnosticsAttachment,
 } from './contextAttachments.js';
+import { findWorkflowRecipe, WORKFLOW_RECIPES } from './workflowRecipes.js';
+import type { WorkflowRecipeId } from './workflowRecipes.js';
 import { renderPromptParts } from './render.js';
 import { EDIT_SUBJECT, parsePromptSpec } from './schema.js';
 import type { PromptSpec } from './schema.js';
@@ -157,6 +163,7 @@ export interface PanelState {
   pendingLoad: { id: string; fingerprint: string } | undefined;
   attachments: ContextAttachment[];
   attachmentCaptureId: number;
+  pendingRecipe: { id: WorkflowRecipeId; fingerprint: string } | undefined;
 }
 
 export interface CompileOutcome {
@@ -185,13 +192,19 @@ export type InboundMessage =
   | { type: 'attachSelection' }
   | { type: 'attachCurrentFile' }
   | { type: 'attachFiles' }
+  | { type: 'attachGitDiff' }
+  | { type: 'attachDiagnostics' }
   | { type: 'refreshAttachment'; id: string }
   | { type: 'removeAttachment'; id: string }
   | { type: 'inspectRequest' }
   | { type: 'attachmentCaptured'; requestId: number; attachment: ContextAttachment }
   | { type: 'attachmentsCaptured'; requestId: number; attachments: ContextAttachment[] }
   | { type: 'attachmentSourceChanged'; sourceUri: string; documentVersion: number }
+  | { type: 'gitAttachmentSourceChanged'; repositoryUri: string }
+  | { type: 'diagnosticsAttachmentSourceChanged'; uris: string[]; workspaceChanged: boolean }
   | { type: 'attachmentFailed'; requestId: number; message: string }
+  | { type: 'applyRecipe'; id: string }
+  | { type: 'recipeAnswer'; id: string; proceed: boolean }
   | { type: 'showLog' }
   | { type: 'addKey' }
   | { type: 'intentChanged'; intent: string }
@@ -248,6 +261,12 @@ export type OutboundMessage =
        * vocabulary that could drift from the engine's (FR-021).
        */
       stages: Array<{ id: PanelStage; label: string }>;
+      recipes: Array<{
+        id: WorkflowRecipeId;
+        label: string;
+        description: string;
+        suggestedAttachments: string[];
+      }>;
     }
   | { type: 'compiling' }
   | { type: 'backend'; backend: BackendState }
@@ -288,6 +307,7 @@ export type OutboundMessage =
   | { type: 'attachments'; entries: AttachmentSummary[] }
   | { type: 'attachmentNotice'; message: string; error: boolean }
   | { type: 'requestInspection'; content: string }
+  | { type: 'recipeApplied'; id: WorkflowRecipeId; suggestedAttachments: string[] }
   | {
       type: 'error';
       kind: CompileErrorKind;
@@ -313,10 +333,12 @@ export type PanelEffect =
   | {
       kind: 'capture-attachment';
       requestId: number;
-      attachmentKind: ContextAttachmentKind;
-      refresh: ContextAttachment | undefined;
+      attachmentKind: TextAttachmentKind;
+      refresh: TextAttachment | undefined;
     }
   | { kind: 'capture-files'; requestId: number }
+  | { kind: 'capture-git-diff'; requestId: number; refresh: GitDiffAttachment | undefined }
+  | { kind: 'capture-diagnostics'; requestId: number; refresh: DiagnosticsAttachment | undefined }
   | {
       kind: 'inspect-request';
       intent: string;
@@ -343,7 +365,8 @@ export type PanelEffect =
   | { kind: 'update-saved-prompt'; id: string; content: Omit<SavedPromptContent, 'name'> }
   | { kind: 'rename-saved-prompt'; id: string; currentName: string }
   | { kind: 'delete-saved-prompt'; id: string; name: string }
-  | { kind: 'confirm-load-prompt'; id: string; name: string };
+  | { kind: 'confirm-load-prompt'; id: string; name: string }
+  | { kind: 'confirm-apply-recipe'; id: WorkflowRecipeId; label: string };
 
 export interface PanelTransition {
   state: PanelState;
@@ -390,6 +413,7 @@ export function createPanelState(init: PanelInit): PanelState {
     pendingLoad: undefined,
     attachments: [],
     attachmentCaptureId: 0,
+    pendingRecipe: undefined,
   };
 }
 
@@ -517,6 +541,9 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
           intent: state.intent,
           view: state.view,
           stages: PANEL_STAGE_ORDER.map((id) => ({ id, label: stageLabel(id) })),
+          recipes: WORKFLOW_RECIPES.map(({ id, label, description, suggestedAttachments }) => ({
+            id, label, description, suggestedAttachments,
+          })),
         },
       ];
 
@@ -646,18 +673,33 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
       };
     }
 
+    case 'attachGitDiff': {
+      const requestId = state.attachmentCaptureId + 1;
+      return { state: { ...state, attachmentCaptureId: requestId }, outbound: [], effects: [{ kind: 'capture-git-diff', requestId, refresh: undefined }] };
+    }
+
+    case 'attachDiagnostics': {
+      const requestId = state.attachmentCaptureId + 1;
+      return { state: { ...state, attachmentCaptureId: requestId }, outbound: [], effects: [{ kind: 'capture-diagnostics', requestId, refresh: undefined }] };
+    }
+
     case 'refreshAttachment': {
       const current = state.attachments.find((attachment) => attachment.id === message.id);
       const requestId = state.attachmentCaptureId + 1;
-      return current
-        ? {
+      if (!current) return noChange(state);
+      if (isTextAttachment(current)) return {
             state: { ...state, attachmentCaptureId: requestId },
             outbound: [],
             effects: [
               { kind: 'capture-attachment', requestId, attachmentKind: current.kind, refresh: current },
             ],
-          }
-        : noChange(state);
+          };
+      return {
+        state: { ...state, attachmentCaptureId: requestId }, outbound: [],
+        effects: [current.kind === 'git-diff'
+          ? { kind: 'capture-git-diff', requestId, refresh: current }
+          : { kind: 'capture-diagnostics', requestId, refresh: current }],
+      };
     }
 
     case 'removeAttachment': {
@@ -687,6 +729,7 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
       let changed = false;
       const attachments = state.attachments.map((attachment) => {
         if (
+          isTextAttachment(attachment) &&
           attachment.sourceUri === message.sourceUri &&
           attachment.documentVersion !== message.documentVersion &&
           !attachment.stale
@@ -699,6 +742,51 @@ export function reduce(state: PanelState, message: InboundMessage): PanelTransit
       if (!changed) return noChange(state);
       const next = { ...state, attachments };
       return { state: next, outbound: [attachmentsMessage(next)], effects: [] };
+    }
+
+    case 'gitAttachmentSourceChanged': {
+      const attachments = state.attachments.map((attachment) =>
+        attachment.kind === 'git-diff' && attachment.repositoryUri === message.repositoryUri
+          ? { ...attachment, stale: true }
+          : attachment,
+      );
+      const next = { ...state, attachments };
+      return { state: next, outbound: [attachmentsMessage(next)], effects: [] };
+    }
+
+    case 'diagnosticsAttachmentSourceChanged': {
+      const changed = new Set(message.uris);
+      const attachments = state.attachments.map((attachment) =>
+        attachment.kind === 'diagnostics' &&
+        ((attachment.scope === 'workspace' && message.workspaceChanged) ||
+          (attachment.sourceUri && changed.has(attachment.sourceUri)))
+          ? { ...attachment, stale: true }
+          : attachment,
+      );
+      const next = { ...state, attachments };
+      return { state: next, outbound: [attachmentsMessage(next)], effects: [] };
+    }
+
+    case 'applyRecipe': {
+      const recipe = findWorkflowRecipe(message.id);
+      if (!recipe) return noChange(state);
+      const fingerprint = replacementFingerprint(state);
+      if (state.intent.trim() !== '' || state.retained !== undefined) {
+        return {
+          state: { ...state, pendingRecipe: { id: recipe.id, fingerprint } }, outbound: [],
+          effects: [{ kind: 'confirm-apply-recipe', id: recipe.id, label: recipe.label }],
+        };
+      }
+      return applyRecipe(state, recipe.id);
+    }
+
+    case 'recipeAnswer': {
+      const pending = state.pendingRecipe;
+      const cleared = { ...state, pendingRecipe: undefined };
+      if (!message.proceed || !pending || pending.id !== message.id || pending.fingerprint !== replacementFingerprint(state)) {
+        return noChange(cleared);
+      }
+      return applyRecipe(cleared, pending.id);
     }
 
     case 'attachmentFailed':
@@ -909,6 +997,21 @@ function startCompile(state: PanelState): PanelTransition {
         grounding: state.grounding,
         attachments: [...state.attachments],
       },
+    ],
+  };
+}
+
+function applyRecipe(state: PanelState, id: WorkflowRecipeId): PanelTransition {
+  const recipe = findWorkflowRecipe(id);
+  if (!recipe) return noChange(state);
+  const next = { ...state, intent: recipe.intent, pendingRecipe: undefined };
+  const freshness = withFreshness(next);
+  return {
+    ...freshness,
+    outbound: [
+      { type: 'setIntent', intent: recipe.intent },
+      { type: 'recipeApplied', id: recipe.id, suggestedAttachments: recipe.suggestedAttachments },
+      ...freshness.outbound,
     ],
   };
 }

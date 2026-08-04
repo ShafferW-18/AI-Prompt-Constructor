@@ -411,7 +411,7 @@ describe('feature 006 — explicit context attachments', () => {
     const attached = capture();
     const { state } = run(attached, {
       type: 'attachmentSourceChanged',
-      sourceUri: attachment.sourceUri,
+      sourceUri: 'file:///repo/src/a.ts',
       documentVersion: 2,
     });
     expect(state.attachments[0]?.stale).toBe(true);
@@ -476,6 +476,69 @@ describe('feature 006 — explicit context attachments', () => {
       outcome: outcome({ attachmentFingerprint: attachmentFingerprint([attachment]) }),
     }).state;
     expect(completed.stale?.reason).toBe('context-changed');
+  });
+});
+
+describe('feature 007 — workflow context', () => {
+  it('applies a recipe to empty state without compiling', () => {
+    const { state, effects, outbound } = run(initial({ intent: '' }), {
+      type: 'applyRecipe',
+      id: 'review-changes',
+    });
+    expect(effects).toEqual([]);
+    expect(state.intent).toContain('Git diff');
+    expect(types(outbound)).toContain('recipeApplied');
+    expect(kinds(effects)).not.toContain('start-compile');
+  });
+
+  it('confirms before replacing existing intent and ignores unknown recipes', () => {
+    expect(kinds(run(initial(), { type: 'applyRecipe', id: 'debug-problems' }).effects)).toEqual([
+      'confirm-apply-recipe',
+    ]);
+    expect(run(initial(), { type: 'applyRecipe', id: 'unknown' }).effects).toEqual([]);
+  });
+
+  it('suggests context but never captures it automatically', () => {
+    const { outbound, effects } = run(initial({ intent: '' }), {
+      type: 'applyRecipe',
+      id: 'debug-problems',
+    });
+    const applied = outbound.find((message) => message.type === 'recipeApplied');
+    expect(applied?.type === 'recipeApplied' && applied.suggestedAttachments).toEqual([
+      'diagnostics',
+    ]);
+    expect(kinds(effects)).not.toContain('capture-diagnostics');
+  });
+
+  it('requests Git and diagnostics through host effects', () => {
+    expect(kinds(run(initial(), { type: 'attachGitDiff' }).effects)).toEqual([
+      'capture-git-diff',
+    ]);
+    expect(kinds(run(initial(), { type: 'attachDiagnostics' }).effects)).toEqual([
+      'capture-diagnostics',
+    ]);
+  });
+
+  it('marks generated attachments stale from matching host events', () => {
+    const git = createAttachment({
+      id: 'git-diff:file:///repo:staged', kind: 'git-diff', displayPath: 'repo',
+      repositoryUri: 'file:///repo', repositoryLabel: 'repo', scope: 'staged',
+      content: 'diff --git a/a b/a', changedFileCount: 1,
+    });
+    const diagnostics = createAttachment({
+      id: 'diagnostics:workspace', kind: 'diagnostics', displayPath: 'Workspace',
+      scope: 'workspace', content: 'ERROR a.ts:1:1-1:2\nbad', includedCount: 1,
+      availableCount: 1, omittedCount: 0,
+    }, [git]);
+    const state = { ...initial(), attachments: [git, diagnostics] };
+    const afterGit = run(state, { type: 'gitAttachmentSourceChanged', repositoryUri: 'file:///repo' }).state;
+    expect(afterGit.attachments[0]?.stale).toBe(true);
+    const afterProblems = run(afterGit, {
+      type: 'diagnosticsAttachmentSourceChanged',
+      uris: ['file:///repo/a.ts'],
+      workspaceChanged: true,
+    }).state;
+    expect(afterProblems.attachments[1]?.stale).toBe(true);
   });
 });
 

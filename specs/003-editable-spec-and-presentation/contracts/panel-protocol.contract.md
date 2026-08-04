@@ -258,6 +258,15 @@ Attachments are excluded from `webview.setState` and saved prompts. Compilation
 effects carry frozen snapshots so editor changes during a request cannot alter it.
 See `specs/006-explicit-context-attachments/contracts/attachments.contract.md`.
 
+### 13. Workflow context remains explicit
+
+*Added by feature 007.*
+
+The webview may request Git or Problems capture and may apply a declarative workflow
+by ID. It never supplies patch text, diagnostic records, or recipe intent. Recipes
+seed intent only; attachment capture and compilation remain separate operator actions.
+See `specs/007-workflow-context/contracts/workflow-context.contract.md`.
+
 ### 8. The webview never chooses a configuration scope
 
 *Added by feature 004.*

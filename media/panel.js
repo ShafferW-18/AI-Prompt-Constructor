@@ -64,6 +64,10 @@
     inspection: document.getElementById('inspection'),
     inspectionContent: document.getElementById('inspectionContent'),
     closeInspection: document.getElementById('closeInspection'),
+    workflow: document.getElementById('workflow'),
+    workflowHint: document.getElementById('workflowHint'),
+    attachGit: document.getElementById('attachGit'),
+    attachDiagnostics: document.getElementById('attachDiagnostics'),
   };
 
   /**
@@ -121,6 +125,7 @@
   let libraryEntries = [];
   let loadedPromptId;
   let attachmentEntries = [];
+  let recipes = [];
 
   // ---------------------------------------------------------------- rendering
 
@@ -326,13 +331,20 @@
       copy.className = 'attachment-copy';
       const title = document.createElement('strong');
       title.textContent =
-        entry.kind === 'selection' ? 'Selection' : entry.kind === 'current-file' ? 'Current file' : 'File';
+        entry.kind === 'selection' ? 'Selection' :
+        entry.kind === 'current-file' ? 'Current file' :
+        entry.kind === 'git-diff' ? 'Git diff' :
+        entry.kind === 'diagnostics' ? 'Diagnostics' : 'File';
       copy.appendChild(title);
       const details = document.createElement('span');
+      const countDetail = entry.kind === 'git-diff'
+        ? ' · ' + entry.scope + ' · ' + entry.changedFileCount + ' changed files'
+        : entry.kind === 'diagnostics'
+          ? ' · ' + entry.scope + ' · ' + entry.includedCount + ' included' +
+            (entry.omittedCount ? ' · ' + entry.omittedCount + ' omitted' : '')
+          : formatRange(entry.range) + ' · ' + entry.languageId;
       details.textContent =
-        entry.displayPath +
-        formatRange(entry.range) +
-        ' · ' + entry.languageId +
+        entry.displayPath + countDetail +
         ' · ' + Number(entry.characterCount).toLocaleString() + ' chars' +
         ' · ' + Number(entry.utf8ByteCount).toLocaleString() + ' bytes' +
         (entry.stale ? ' · source changed' : '');
@@ -1066,6 +1078,26 @@
     vscode.postMessage({ type: 'attachFiles' });
   });
 
+  el.attachGit.addEventListener('click', function () {
+    vscode.postMessage({ type: 'attachGitDiff' });
+  });
+
+  el.attachDiagnostics.addEventListener('click', function () {
+    vscode.postMessage({ type: 'attachDiagnostics' });
+  });
+
+  el.workflow.addEventListener('change', function () {
+    if (el.workflow.value) {
+      if (intentTimer !== null) {
+        clearTimeout(intentTimer);
+        intentTimer = null;
+      }
+      vscode.postMessage({ type: 'intentChanged', intent: el.intent.value });
+      vscode.postMessage({ type: 'applyRecipe', id: el.workflow.value });
+    }
+    el.workflow.value = '';
+  });
+
   el.inspectRequest.addEventListener('click', function () {
     vscode.postMessage({ type: 'inspectRequest' });
   });
@@ -1136,6 +1168,7 @@
     switch (msg.type) {
       case 'init':
         presets = msg.presets;
+        recipes = msg.recipes || [];
         stages = msg.stages || [];
         buildSteps();
         el.target.textContent = '';
@@ -1144,6 +1177,18 @@
           option.value = p.id;
           option.textContent = p.label;
           el.target.appendChild(option);
+        });
+        el.workflow.textContent = '';
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = 'Choose a workflow…';
+        el.workflow.appendChild(placeholder);
+        recipes.forEach(function (recipe) {
+          const option = document.createElement('option');
+          option.value = recipe.id;
+          option.textContent = recipe.label;
+          option.title = recipe.description;
+          el.workflow.appendChild(option);
         });
         el.target.value = saved.targetId || msg.selectedTargetId;
         el.grounding.checked =
@@ -1210,6 +1255,21 @@
         el.inspectionContent.textContent = msg.content;
         el.inspection.hidden = false;
         el.inspection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        break;
+
+      case 'requestRecipe':
+        if (intentTimer !== null) {
+          clearTimeout(intentTimer);
+          intentTimer = null;
+        }
+        vscode.postMessage({ type: 'intentChanged', intent: el.intent.value });
+        vscode.postMessage({ type: 'applyRecipe', id: msg.id });
+        break;
+
+      case 'recipeApplied':
+        el.workflowHint.textContent = msg.suggestedAttachments.length
+          ? 'Works best with: ' + msg.suggestedAttachments.join(', ') + '.'
+          : '';
         break;
 
       case 'compiling':

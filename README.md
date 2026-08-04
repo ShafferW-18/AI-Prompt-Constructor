@@ -121,6 +121,9 @@ silently substituting another — otherwise you could not tell which one answere
 | Inspect what gets sent | **Inspect request**, next to workspace context or attachments |
 | Save for later | **Save**, above the compiled prompt |
 | Attach source context | **Attach selection**, **Attach current file**, or **Attach files…** |
+| Attach local changes | **Attach Git diff…** |
+| Attach editor problems | **Attach diagnostics…** |
+| Start a common task | **Start workflow…** in the panel or command palette |
 
 While a compile runs, the button reports which phase it is in — finding a model,
 reading the workspace, waiting on the model — alongside elapsed seconds. A CLI
@@ -178,6 +181,27 @@ text so you can see the exact escaped source supplied to the configured model.
 Selection attachments are limited to 8,000 characters and 32,000 UTF-8 bytes.
 Current-file and combined attachments are limited to 32,000 characters and 128,000
 bytes. Oversized source is rejected rather than silently truncated.
+
+### Git changes and Problems
+
+**Attach Git diff…** captures staged changes, unstaged changes, or both as separate
+snapshots. Untracked files are not part of Git's patch; stage them or attach them as
+files. Empty or oversized patches are rejected without changing existing context.
+
+**Attach diagnostics…** captures errors and warnings for the current file or every
+open workspace folder. It includes paths, ranges, sources, codes, and messages, but
+does not read surrounding source. At most 200 records are included and any omission
+count is stated explicitly.
+
+Both kinds remain immutable and transient like file attachments. Repository or
+Problems changes mark the captured snapshot stale until you refresh it.
+
+## Workflow starters
+
+Choose **Start workflow…** for Review changes, Debug problems, Write tests, Explain
+code, or Plan implementation. A workflow fills the intent with a focused request and
+suggests useful context. It never attaches anything or compiles automatically.
+Existing attachments stay in place, and replacing an existing request asks first.
 
 ### Changing target without recompiling
 

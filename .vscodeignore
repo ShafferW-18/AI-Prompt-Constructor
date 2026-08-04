@@ -5,13 +5,17 @@
 .github/**
 .specify/**
 specs/**
-HANDOFF.md
+
+# Matching here is case-sensitive, so the character class is doing real work: a
+# `HANDOFF.md` entry let a `handoff.md` ship, which is how a development document
+# ended up inside a published extension once already.
+[Hh]andoff*.md
 
 # Agent tooling. Must never ship: these are development-time instructions, and
 # agent folders can accumulate credentials or other private artifacts.
 .claude/**
-AGENTS.md
-CLAUDE.md
+[Aa][Gg][Ee][Nn][Tt][Ss].md
+[Cc][Ll][Aa][Uu][Dd][Ee].md
 
 src/**
 test/**

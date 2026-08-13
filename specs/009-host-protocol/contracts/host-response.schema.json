@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "state", "host", "spec"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "promptc.host-response" },
+    "state": { "type": "object" },
+    "host": { "type": "object" },
+    "spec": { "$ref": "../../001-prompt-compiler/contracts/prompt-spec.schema.json" }
+  }
+}

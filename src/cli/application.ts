@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { buildCompletionRequest, compilePrompt } from '../core/compile.js';
 import { attachmentSummary, createAttachmentBatch } from '../core/contextAttachments.js';
@@ -20,6 +20,13 @@ import {
 } from './repoContext.js';
 import { collectGitDiff } from './git.js';
 import { resolveCliProvider } from './providerResolver.js';
+import {
+  createHostRequest,
+  finalizeHostResponse,
+  parseBoundedJson,
+  parseHostResponse,
+  HOST_PROTOCOL_MAX_BYTES,
+} from '../core/hostProtocol.js';
 
 export interface CliIo {
   stdin(): Promise<string>;
@@ -110,14 +117,50 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       else io.stdout(`${text}\n`);
       return 0;
     }
+    if (options.command === 'finalize') {
+      if (options.attachments.length || options.gitDiff || options.intentFile || options.values.length > 1) {
+        throw new UsageError('finalize accepts only a response file or stdin plus --root, --format, and --output.');
+      }
+      if (options.values.length > 1 || (options.values.length === 1 && options.stdin)) {
+        throw new UsageError('finalize accepts either one response file or stdin, not both.');
+      }
+      const responsePath = options.values[0] ? await resolveReadableWithinRoot(root, options.values[0]) : undefined;
+      if (responsePath && (await stat(responsePath)).size > HOST_PROTOCOL_MAX_BYTES) {
+        throw new CompileError('malformed-output', `Host protocol is invalid: response file exceeds ${HOST_PROTOCOL_MAX_BYTES} bytes.`);
+      }
+      const raw = responsePath
+        ? await readFile(responsePath, 'utf8')
+        : await io.stdin();
+      const result = finalizeHostResponse(parseHostResponse(parseBoundedJson(raw)));
+      const text = options.format === 'markdown'
+        ? result.markdown
+        : options.format === 'spec'
+          ? JSON.stringify(result.spec, null, 2)
+          : JSON.stringify(result, null, 2);
+      if (options.output) await writeFile(await resolveWritableWithinRoot(root, options.output), `${text}\n`, 'utf8');
+      else io.stdout(`${text}\n`);
+      return 0;
+    }
     const intent = await intentFor(options, io, root);
     const preset = resolvePreset(options.target);
     const attachments = await attachmentsFor(options, root);
     const repo = options.ground ? await collectNodeRepoContext(root) : undefined;
     io.stderr(`root: ${root}\n`);
-    if (options.command === 'inspect') {
-      const request = buildCompletionRequest({ intent, target: preset.target, repo, attachments }, { supportsConstrainedDecoding: false });
-      io.stdout(`${JSON.stringify({ system: request.system, messages: request.messages, maxTokens: request.maxTokens, jsonSchema: request.jsonSchema ?? null }, null, 2)}\n`);
+    if (options.command === 'inspect' || options.command === 'request') {
+      const request = buildCompletionRequest(
+        { intent, target: preset.target, repo, attachments },
+        { supportsConstrainedDecoding: options.command === 'request' },
+      );
+      if (options.command === 'request') {
+        const hostRequest = createHostRequest({
+          preset,
+          completion: request,
+          context: { repositoryIncluded: repo !== undefined, attachments: attachments.map(attachmentSummary) },
+        });
+        io.stdout(`${JSON.stringify(hostRequest, null, 2)}\n`);
+      } else {
+        io.stdout(`${JSON.stringify({ system: request.system, messages: request.messages, maxTokens: request.maxTokens, jsonSchema: request.jsonSchema ?? null }, null, 2)}\n`);
+      }
       return 0;
     }
     const providerOptions = { presetId: options.cliPreset, configuredPath: options.cliPath, model: options.model, cwd: root };

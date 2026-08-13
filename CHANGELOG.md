@@ -5,6 +5,27 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] — 2026-08-04
+
+### Added
+
+- **Model-free host protocol.** `promptc request` builds the canonical compiler
+  request for an already-running agent; `promptc finalize` strictly validates and
+  renders that agent's PromptSpec. Neither command resolves or invokes a provider,
+  avoiding nested model processes in future Claude, OpenCode, and Codex skills.
+- **Versioned request and response contracts.** Requests carry deterministic SHA-256
+  correlation IDs, target data, canonical completion content, content-free context
+  summaries, and finalize state. Protocol JSON Schemas ship in the npm package.
+- **Strict finalization boundary.** Unknown top-level and nested fields, unsupported
+  versions, unknown targets, malformed/trailing JSON, oversized stdin, strings, and
+  collections are rejected before rendering.
+- **Node 20 runtime metadata** for CLI and core consumers.
+
+### Changed
+
+- Existing provider and editor validation remains compatible; strict unknown-field
+  rejection applies specifically to the new host protocol boundary.
+
 ## [0.8.0] — 2026-08-04
 
 ### Added

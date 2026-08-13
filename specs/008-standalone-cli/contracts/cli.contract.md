@@ -5,6 +5,8 @@
 ```text
 promptc compile [intent] [options]
 promptc inspect [intent] [options]
+promptc request [intent] [options]
+promptc finalize [response.json] [--format markdown|json|spec]
 promptc render <spec.json> --target <preset>
 promptc validate <spec.json>
 promptc targets
@@ -25,3 +27,7 @@ promptc providers
 ```
 
 Normal machine output never includes attachment content. `inspect` is the explicit exception and prints canonical request content.
+
+`request` is a versioned canonical request for the current host model and includes
+explicit attachment content. `finalize` consumes one strict `promptc.host-response`
+from stdin or a root-contained file and invokes no provider.

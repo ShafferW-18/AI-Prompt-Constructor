@@ -7,6 +7,8 @@ test/
 src/cli/
 src/extension/
 
+!protocol/
+
 [Hh]andoff*.md
 [Aa][Gg][Ee][Nn][Tt][Ss].md
 [Cc][Ll][Aa][Uu][Dd][Ee].md

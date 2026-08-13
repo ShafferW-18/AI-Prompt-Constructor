@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "requestId", "target", "completion", "context", "finalizeState"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "promptc.host-request" },
+    "requestId": { "type": "string" },
+    "target": { "type": "object" },
+    "completion": { "type": "object" },
+    "context": { "type": "object" },
+    "finalizeState": { "type": "object" }
+  }
+}

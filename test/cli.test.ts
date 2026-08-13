@@ -53,6 +53,38 @@ describe('CLI application', () => {
     expect(stdout).toContain('export const value');
   });
 
+  it('runs request and finalize without resolving a provider', async () => {
+    const root = await fixture();
+    let requestText = '';
+    const provider = () => { throw new Error('provider must not resolve'); };
+    expect(await runCli(['request', 'review it', '--root', root, '--no-ground'], {
+      stdin: async () => '', stdout: (text) => { requestText += text; }, stderr: () => {}, provider,
+    })).toBe(0);
+    const request = JSON.parse(requestText) as any;
+    const hostResponse = {
+      schemaVersion: 1,
+      kind: 'promptc.host-response',
+      state: request.finalizeState,
+      host: { id: 'test-host', label: 'Test Host', modelId: 'test-model' },
+      spec: JSON.parse(validSpecJson()),
+    };
+    let finalized = '';
+    expect(await runCli(['finalize', '--root', root, '--stdin', '--format', 'json'], {
+      stdin: async () => JSON.stringify(hostResponse),
+      stdout: (text) => { finalized += text; }, stderr: () => {}, provider,
+    })).toBe(0);
+    const result = JSON.parse(finalized) as any;
+    expect(result.compiler.providerId).toBe('host');
+    expect(result.markdown).toContain('Lead Software Architect');
+  });
+
+  it('rejects irrelevant finalize context options', async () => {
+    const root = await fixture();
+    expect(await runCli(['finalize', '--root', root, '--attach', 'src/index.ts'], {
+      stdin: async () => '{}', stdout: () => {}, stderr: () => {},
+    })).toBe(2);
+  });
+
   it('compiles with clean stdout and machine-readable redacted context', async () => {
     const root = await fixture();
     let stdout = '';

@@ -52,12 +52,38 @@ describe('packaged CLI', () => {
     expect(parsed.spec.title).toBe('Packaged smoke');
   });
 
+  it('runs a packaged model-free request/finalize round trip', () => {
+    const root = mkdtempSync(join(tmpdir(), 'promptc-protocol-'));
+    const cli = join(process.cwd(), 'dist', 'cli.js');
+    const request = JSON.parse(execFileSync(process.execPath, [
+      cli, 'request', 'package smoke', '--root', root, '--no-ground',
+    ], { encoding: 'utf8' })) as any;
+    const responseFile = join(root, 'response.json');
+    writeFileSync(responseFile, JSON.stringify({
+      schemaVersion: 1, kind: 'promptc.host-response', state: request.finalizeState,
+      host: { id: 'packaged', label: 'Packaged Host', modelId: 'none' },
+      spec: {
+        title: 'Protocol smoke', role: 'You are a Reviewer.', task: 'Review the input.',
+        objective: 'Verify host finalization.', context: [],
+        sections: [{ heading: 'Review', directives: ['Inspect it.'] }],
+        outputFormat: { medium: 'Markdown', structure: ['Findings'], tone: 'Direct' },
+        constraints: [], notes: [],
+      },
+    }), 'utf8');
+    const markdown = execFileSync(process.execPath, [
+      cli, 'finalize', 'response.json', '--root', root,
+    ], { encoding: 'utf8' });
+    expect(markdown).toContain('You are a Reviewer.');
+  });
+
   it('npm package excludes development and agent artifacts', () => {
     const manifest = execFileSync('npm', ['pack', '--dry-run', '--json'], { encoding: 'utf8' });
     const parsed = JSON.parse(manifest) as Array<{ files: Array<{ path: string }> }>;
     const files = parsed[0]?.files.map((file) => file.path) ?? [];
     expect(files).toContain('dist/cli.js');
     expect(files).toContain('dist/core.js');
+    expect(files).toContain('protocol/host-request.schema.json');
+    expect(files).toContain('protocol/host-response.schema.json');
     expect(files.some((file) => file.startsWith('.claude/'))).toBe(false);
     expect(files.some((file) => file.startsWith('.specify/'))).toBe(false);
     expect(files.some((file) => /handoff/i.test(file))).toBe(false);

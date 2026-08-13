@@ -8,6 +8,13 @@ export { resolveTool, resolveFirstAvailable } from './cliResolve.js';
 export { parsePromptLibrary, emptyPromptLibrary } from './promptLibrary.js';
 export { createAttachment, createAttachmentBatch, attachmentSummary } from './contextAttachments.js';
 export { summarizeRepository } from './repoSummary.js';
+export {
+  createHostRequest,
+  finalizeHostResponse,
+  parseBoundedJson,
+  parseHostResponse,
+} from './hostProtocol.js';
+export type { HostRequest, HostResponse, FinalizedHostResult } from './hostProtocol.js';
 export type { PromptSpec } from './schema.js';
 export type { CompileInput, CompileOutput } from './compile.js';
 export type { LlmProvider, CompletionRequest, CompletionResult } from './providers/types.js';

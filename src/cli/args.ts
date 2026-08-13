@@ -1,4 +1,4 @@
-export type CliCommand = 'compile' | 'inspect' | 'render' | 'validate' | 'targets' | 'providers' | 'help';
+export type CliCommand = 'compile' | 'inspect' | 'request' | 'finalize' | 'render' | 'validate' | 'targets' | 'providers' | 'help';
 export type OutputFormat = 'markdown' | 'json' | 'spec';
 
 export interface CliOptions {
@@ -29,7 +29,7 @@ function value(args: string[], index: number, flag: string): string {
 
 export function parseArgs(args: string[], cwd = process.cwd()): CliOptions {
   const command = (args[0] ?? 'help') as CliCommand;
-  if (!['compile', 'inspect', 'render', 'validate', 'targets', 'providers', 'help'].includes(command)) {
+  if (!['compile', 'inspect', 'request', 'finalize', 'render', 'validate', 'targets', 'providers', 'help'].includes(command)) {
     throw new UsageError(`Unknown command: ${command}`);
   }
   const options: CliOptions = {
@@ -67,7 +67,7 @@ export function parseArgs(args: string[], cwd = process.cwd()): CliOptions {
     }
   }
   const intentSources = Number(options.values.length > 0) + Number(options.stdin) + Number(options.intentFile !== undefined);
-  if ((command === 'compile' || command === 'inspect') && intentSources > 1) {
+  if ((command === 'compile' || command === 'inspect' || command === 'request') && intentSources > 1) {
     throw new UsageError('Choose exactly one intent source: positional text, --stdin, or --intent-file.');
   }
   return options;
@@ -78,6 +78,8 @@ export const HELP = `AI Prompt Constructor CLI
 Usage:
   promptc compile [intent] [options]
   promptc inspect [intent] [options]
+  promptc request [intent] [options]
+  promptc finalize [response.json] [--format markdown|json|spec]
   promptc render <spec.json> --target <preset>
   promptc validate <spec.json>
   promptc targets

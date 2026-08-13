@@ -61,6 +61,8 @@ reads those tools' credentials and has no API-key option.
 ```bash
 promptc compile "review these changes" --root . --git-diff staged
 promptc inspect "explain this module" --root . --attach src/core/compile.ts
+promptc request "explain this module" --root . --attach src/core/compile.ts
+promptc finalize response.json --format markdown
 promptc render prompt-spec.json --target chatgpt
 promptc validate prompt-spec.json
 promptc targets
@@ -77,6 +79,27 @@ and paths under that root, skips dependency/build/VCS and symlinked directories,
 and reads ordinary file contents only through explicit attachments. Use
 `--no-ground` to disable repository scanning or `inspect` to see the canonical
 request without contacting a model.
+
+### Native agent protocol
+
+`promptc request` and `promptc finalize` let an already-running agent compile a
+prompt without launching a second Claude, Codex, or OpenCode process:
+
+```bash
+promptc request "review these changes" --root . --git-diff staged > request.json
+# The current host follows request.json completion instructions and writes one PromptSpec.
+promptc finalize response.json --format markdown
+```
+
+`request` emits a versioned canonical completion request, deterministic request ID,
+and finalize state. It supports the same target, grounding, file, and Git context as
+`compile`, but never resolves a model provider. `finalize` accepts one strict host
+response from stdin or a root-contained file, rejects unknown fields and oversized
+input, validates PromptSpec, and renders for the original target. It also never
+invokes a model.
+
+Published protocol schemas live under `protocol/`. The request ID correlates state;
+it is not an authentication token. Host and model provenance are adapter-reported.
 
 ## Getting a model
 

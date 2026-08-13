@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-prompt-constructor.local/protocol/host-response.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "state", "host", "spec"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "promptc.host-response" },
+    "state": {
+      "type": "object", "additionalProperties": false,
+      "required": ["requestId", "targetPresetId", "context", "stateDigest"],
+      "properties": {
+        "requestId": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "targetPresetId": { "type": "string" },
+        "context": {
+          "type": "object", "additionalProperties": false,
+          "required": ["repositoryIncluded", "attachments"],
+          "properties": {
+            "repositoryIncluded": { "type": "boolean" },
+            "attachments": { "type": "array", "items": { "type": "object", "not": { "required": ["content"] } } }
+          }
+        },
+        "stateDigest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    },
+    "host": {
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "modelId"],
+      "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "modelId": { "type": "string" } }
+    },
+    "spec": {
+      "type": "object", "additionalProperties": false,
+      "required": ["title", "role", "task", "objective", "context", "sections", "outputFormat", "constraints", "notes"],
+      "properties": {
+        "title": { "type": "string" }, "role": { "type": "string" }, "task": { "type": "string" }, "objective": { "type": "string" },
+        "context": { "type": "array", "items": { "type": "string" } },
+        "sections": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["heading", "directives"], "properties": { "heading": { "type": "string" }, "directives": { "type": "array", "items": { "type": "string" } } } } },
+        "outputFormat": { "type": "object", "additionalProperties": false, "required": ["medium", "structure", "tone"], "properties": { "medium": { "type": "string" }, "structure": { "type": "array", "items": { "type": "string" } }, "tone": { "type": "string" } } },
+        "constraints": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["label", "body"], "properties": { "label": { "type": "string" }, "body": { "type": "string" } } } }
+      }
+    }
+  }
+}

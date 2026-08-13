@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-prompt-constructor.local/protocol/host-request.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "requestId", "target", "completion", "context", "finalizeState"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "kind": { "const": "promptc.host-request" },
+    "requestId": { "$ref": "#/$defs/digest" },
+    "target": { "$ref": "#/$defs/target" },
+    "completion": { "$ref": "#/$defs/completion" },
+    "context": { "$ref": "#/$defs/context" },
+    "finalizeState": { "$ref": "#/$defs/state" }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["presetId", "surface", "dialect"],
+      "properties": {
+        "presetId": { "type": "string" },
+        "surface": { "enum": ["agentic-cli", "ide-chat", "web-chat", "api"] },
+        "dialect": { "enum": ["anthropic", "openai", "google", "generic"] }
+      }
+    },
+    "message": {
+      "type": "object", "additionalProperties": false, "required": ["role", "content"],
+      "properties": { "role": { "enum": ["user", "assistant"] }, "content": { "type": "string" } }
+    },
+    "completion": {
+      "type": "object", "additionalProperties": false,
+      "required": ["system", "messages", "maxTokens", "jsonSchema"],
+      "properties": {
+        "system": { "type": "string" },
+        "messages": { "type": "array", "items": { "$ref": "#/$defs/message" } },
+        "maxTokens": { "type": "integer" },
+        "jsonSchema": {
+          "type": "object", "additionalProperties": false, "required": ["name", "schema"],
+          "properties": { "name": { "type": "string" }, "schema": { "type": "object" } }
+        }
+      }
+    },
+    "attachment": {
+      "type": "object",
+      "required": ["id", "kind", "displayPath", "characterCount", "utf8ByteCount", "stale"],
+      "properties": {
+        "id": { "type": "string" }, "kind": { "enum": ["selection", "current-file", "file", "git-diff", "diagnostics"] },
+        "displayPath": { "type": "string" }, "characterCount": { "type": "integer", "minimum": 0 },
+        "utf8ByteCount": { "type": "integer", "minimum": 0 }, "stale": { "type": "boolean" },
+        "languageId": { "type": "string" }, "range": { "type": "object" },
+        "repositoryLabel": { "type": "string" }, "scope": { "type": "string" },
+        "headCommit": { "type": "string" }, "changedFileCount": { "type": "integer" },
+        "includedCount": { "type": "integer" }, "availableCount": { "type": "integer" }, "omittedCount": { "type": "integer" }
+      },
+      "not": { "required": ["content"] }
+    },
+    "context": {
+      "type": "object", "additionalProperties": false, "required": ["repositoryIncluded", "attachments"],
+      "properties": { "repositoryIncluded": { "type": "boolean" }, "attachments": { "type": "array", "items": { "$ref": "#/$defs/attachment" } } }
+    },
+    "state": {
+      "type": "object", "additionalProperties": false,
+      "required": ["requestId", "targetPresetId", "context", "stateDigest"],
+      "properties": {
+        "requestId": { "$ref": "#/$defs/digest" }, "targetPresetId": { "type": "string" },
+        "context": { "$ref": "#/$defs/context" }, "stateDigest": { "$ref": "#/$defs/digest" }
+      }
+    }
+  }
+}

@@ -5,6 +5,7 @@
 .github/**
 .specify/**
 specs/**
+protocol/**
 
 # Matching here is case-sensitive, so the character class is doing real work: a
 # `HANDOFF.md` entry let a `handoff.md` ship, which is how a development document

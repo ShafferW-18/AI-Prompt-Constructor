@@ -8,6 +8,7 @@ src/cli/
 src/extension/
 
 !protocol/
+!integrations/
 
 [Hh]andoff*.md
 [Aa][Gg][Ee][Nn][Tt][Ss].md

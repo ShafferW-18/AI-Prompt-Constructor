@@ -1,4 +1,4 @@
-export type CliCommand = 'compile' | 'inspect' | 'request' | 'finalize' | 'render' | 'validate' | 'targets' | 'providers' | 'help';
+export type CliCommand = 'compile' | 'inspect' | 'request' | 'finalize' | 'render' | 'validate' | 'targets' | 'providers' | 'integrations' | 'help';
 export type OutputFormat = 'markdown' | 'json' | 'spec';
 
 export interface CliOptions {
@@ -17,6 +17,8 @@ export interface CliOptions {
   output?: string | undefined;
   stdin: boolean;
   intentFile?: string | undefined;
+  scope: 'project' | 'user';
+  force: boolean;
 }
 
 export class UsageError extends Error {}
@@ -29,12 +31,13 @@ function value(args: string[], index: number, flag: string): string {
 
 export function parseArgs(args: string[], cwd = process.cwd()): CliOptions {
   const command = (args[0] ?? 'help') as CliCommand;
-  if (!['compile', 'inspect', 'request', 'finalize', 'render', 'validate', 'targets', 'providers', 'help'].includes(command)) {
+  if (!['compile', 'inspect', 'request', 'finalize', 'render', 'validate', 'targets', 'providers', 'integrations', 'help'].includes(command)) {
     throw new UsageError(`Unknown command: ${command}`);
   }
   const options: CliOptions = {
     command, values: [], target: 'claude-code', cliPreset: 'claude-code', root: cwd,
     ground: true, attachments: [], timeoutSeconds: 120, format: 'markdown', stdin: false,
+    scope: 'project', force: false,
   };
   for (let i = 1; i < args.length; i += 1) {
     const arg = args[i]!;
@@ -42,6 +45,7 @@ export function parseArgs(args: string[], cwd = process.cwd()): CliOptions {
     if (arg === '--no-ground') { options.ground = false; continue; }
     if (arg === '--ground') { options.ground = true; continue; }
     if (arg === '--stdin') { options.stdin = true; continue; }
+    if (arg === '--force') { options.force = true; continue; }
     const next = value(args, i, arg); i += 1;
     switch (arg) {
       case '--target': options.target = next; break;
@@ -63,6 +67,9 @@ export function parseArgs(args: string[], cwd = process.cwd()): CliOptions {
         options.format = next as OutputFormat; break;
       case '--output': options.output = next; break;
       case '--intent-file': options.intentFile = next; break;
+      case '--scope':
+        if (next !== 'project' && next !== 'user') throw new UsageError('--scope must be project or user.');
+        options.scope = next; break;
       default: throw new UsageError(`Unknown option: ${arg}`);
     }
   }
@@ -84,6 +91,9 @@ Usage:
   promptc validate <spec.json>
   promptc targets
   promptc providers
+  promptc integrations list
+  promptc integrations install <claude|opencode|codex> [--scope project|user]
+  promptc integrations uninstall <claude|opencode|codex> [--scope project|user]
 
 Options:
   --target <preset>              Destination preset (default: claude-code)

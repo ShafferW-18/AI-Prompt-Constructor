@@ -19,7 +19,7 @@ describe('standalone CLI privacy contract', () => {
     expect(git).not.toMatch(/shell\s*:/);
   });
   it('does not import VS Code anywhere in the CLI adapter', () => {
-    const files = ['application.ts', 'args.ts', 'git.ts', 'main.ts', 'providerResolver.ts', 'repoContext.ts'];
+    const files = ['application.ts', 'args.ts', 'git.ts', 'integrations.ts', 'main.ts', 'providerResolver.ts', 'repoContext.ts'];
     for (const file of files) {
       expect(readFileSync(join(process.cwd(), 'src', 'cli', file), 'utf8')).not.toMatch(/from ['"]vscode['"]/);
     }

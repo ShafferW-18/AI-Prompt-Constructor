@@ -118,4 +118,12 @@ describe('CLI application', () => {
     expect(await runCli(['inspect', 'x', '--root', root, '--target', 'typo'], io)).toBe(2);
     expect(await runCli(['compile', 'x', '--root', root, '--cli-preset', 'typo'], io)).toBe(2);
   });
+
+  it('rejects integration flags outside their grammar', async () => {
+    const root = await fixture();
+    const io = { stdin: async () => '', stdout: () => {}, stderr: () => {} };
+    expect(await runCli(['integrations', 'list', '--scope', 'user', '--root', root], io)).toBe(2);
+    expect(await runCli(['integrations', 'install', 'claude', 'extra', '--root', root], io)).toBe(2);
+    expect(await runCli(['targets', '--force'], io)).toBe(2);
+  });
 });

@@ -1,0 +1,5 @@
+interface:
+  display_name: Prompt Constructor
+  short_description: Compile rough intent into a structured prompt
+policy:
+  allow_implicit_invocation: false

@@ -101,6 +101,38 @@ invokes a model.
 Published protocol schemas live under `protocol/`. The request ID correlates state;
 it is not an authentication token. Host and model provenance are adapter-reported.
 
+### Native agent integrations
+
+Install explicit-only Prompt Constructor integrations for your current project:
+
+```bash
+promptc integrations list
+promptc integrations install claude --scope project
+promptc integrations install opencode --scope project
+promptc integrations install codex --scope project
+```
+
+Invocation:
+
+- Claude Code: `/promptc <rough intent>`
+- OpenCode: `/promptc <rough intent>`
+- Codex: `$promptc <rough intent>`
+
+Each integration uses the current host model between `promptc request` and
+`promptc finalize`; it never calls `promptc compile` or launches a nested model.
+Invocation is explicit-only.
+
+Use `--scope user` for global installation. Install refuses existing different
+files unless `--force` is supplied. Uninstall removes only files still matching
+the ownership manifest:
+
+```bash
+promptc integrations uninstall opencode --scope project
+```
+
+OpenCode loads commands at startup, so quit and restart it after install or uninstall.
+Codex runtime discovery remains unverified where Codex is unavailable.
+
 ## Getting a model
 
 **You almost certainly do not need an API key.** Three backends are tried in

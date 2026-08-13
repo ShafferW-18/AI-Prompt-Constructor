@@ -11,6 +11,9 @@ promptc render <spec.json> --target <preset>
 promptc validate <spec.json>
 promptc targets
 promptc providers
+promptc integrations list
+promptc integrations install <claude|opencode|codex> --scope <project|user>
+promptc integrations uninstall <claude|opencode|codex> --scope <project|user>
 ```
 
 ## Compile JSON

@@ -21,6 +21,12 @@ import {
 import { collectGitDiff } from './git.js';
 import { resolveCliProvider } from './providerResolver.js';
 import {
+  installIntegration,
+  integrationHosts,
+  uninstallIntegration,
+} from './integrations.js';
+import type { IntegrationHost } from './integrations.js';
+import {
   createHostRequest,
   finalizeHostResponse,
   parseBoundedJson,
@@ -91,15 +97,59 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     const options = parseArgs(argv, io.cwd);
     if (options.command === 'help') { io.stdout(`${HELP}\n`); return 0; }
     if (options.command === 'targets') {
+      if (options.values.length || options.force || options.scope !== 'project') throw new UsageError('targets accepts no arguments.');
       io.stdout(`${TARGET_PRESETS.map((preset) => `${preset.id}\t${preset.label}\t${preset.target.surface}/${preset.target.dialect}`).join('\n')}\n`); return 0;
     }
     if (options.command === 'providers') {
+      if (options.values.length || options.force || options.scope !== 'project') throw new UsageError('providers accepts no arguments.');
       io.stdout(`${CLI_PRESETS.map((preset) => {
         const found = resolveTool(preset, { fresh: true });
         return `${preset.id}\t${found.path ?? 'not found'}\t${found.foundBy}`;
       }).join('\n')}\n`); return 0;
     }
     const root = await canonicalRoot(options.root);
+    if (options.command === 'integrations') {
+      if (options.stdin || options.intentFile || options.attachments.length || options.gitDiff ||
+        options.output || options.format !== 'markdown' || options.target !== 'claude-code' ||
+        options.cliPreset !== 'claude-code' || options.cliPath || options.model ||
+        options.timeoutSeconds !== 120 || !options.ground) {
+        throw new UsageError('integrations accepts only list/install/uninstall, host, --scope, --root, and install --force.');
+      }
+      const action = options.values[0] ?? 'list';
+      if (action === 'list') {
+        if (options.values.length !== 0 && options.values.length !== 1) throw new UsageError('integrations list accepts no additional arguments.');
+        if (options.force) throw new UsageError('--force is valid only for integrations install.');
+        if (options.scope !== 'project') throw new UsageError('--scope is not valid for integrations list.');
+        io.stdout(`${integrationHosts().map((host) => `${host}\tproject,user`).join('\n')}\n`);
+        return 0;
+      }
+      if (action !== 'install' && action !== 'uninstall') {
+        throw new UsageError('integrations action must be list, install, or uninstall.');
+      }
+      const host = options.values[1];
+      if (options.values.length !== 2) throw new UsageError(`integrations ${action} requires exactly one host.`);
+      if (action === 'uninstall' && options.force) throw new UsageError('--force is not valid for integrations uninstall.');
+      if (!integrationHosts().includes(host as IntegrationHost)) {
+        throw new UsageError('integration host must be claude, opencode, or codex.');
+      }
+      const paths = action === 'install'
+        ? await installIntegration({
+            host: host as IntegrationHost,
+            scope: options.scope,
+            projectRoot: root,
+            force: options.force,
+          })
+        : await uninstallIntegration({
+            host: host as IntegrationHost,
+            scope: options.scope,
+            projectRoot: root,
+          });
+      io.stdout(`${paths.join('\n')}\n`);
+      return 0;
+    }
+    if (options.force || options.scope !== 'project') {
+      throw new UsageError('--force and --scope are valid only for integrations commands.');
+    }
     if (!findPreset(options.target)) throw new UsageError(`Unknown target preset: ${options.target}`);
     if (!findCliPreset(options.cliPreset)) throw new UsageError(`Unknown local CLI preset: ${options.cliPreset}`);
     if (options.command === 'validate' || options.command === 'render') {

@@ -5,6 +5,24 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] — 2026-08-04
+
+### Added
+
+- **Explicit native Prompt Constructor skills.** Install `/promptc` for Claude
+  Code and OpenCode or `$promptc` for Codex. Each uses the current host model with
+  the request/finalize protocol instead of launching a nested model process.
+- **Safe integration management.** `promptc integrations list|install|uninstall`
+  supports project and user scopes for Claude, OpenCode, and Codex. Install refuses
+  overwrites unless forced; uninstall removes only unchanged installer-owned files.
+- **An explicit OpenCode command template**, plus portable, Claude, and Codex Agent
+  Skills packaged in npm but excluded from the VSIX.
+
+### Security
+
+- Integration destinations and ownership manifests reject symlink escapes. All
+  owned files are verified before uninstall removes any of them.
+
 ## [0.9.0] — 2026-08-04
 
 ### Added
